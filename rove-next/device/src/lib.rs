@@ -27,6 +27,8 @@ pub mod dj;
 pub mod dj_pads;
 pub mod footswitch;
 mod handle;
+pub mod lane_file;
+pub mod lanes;
 pub mod messages;
 pub mod null_output;
 pub mod pads;

@@ -58,6 +58,9 @@ impl Merge for RowItem {
     }
 }
 impl Merge for FootItem {}
+impl Merge for crate::ui::DeviceItem {}
+impl Merge for crate::ui::LaneItem {}
+impl Merge for i32 {}
 impl Merge for ModuleItem {
     fn merge(&mut self, old: &Self) {
         self.macros = keep(&old.macros, &self.macros);
@@ -246,6 +249,7 @@ fn controls(items: &[ControlSlot]) -> ModelRc<ControlItem> {
         items
             .iter()
             .map(|c| ControlItem {
+                key: c.key.as_str().into(),
                 label: c.label.as_str().into(),
                 value: c.value.as_str().into(),
                 normalized: c.normalized,

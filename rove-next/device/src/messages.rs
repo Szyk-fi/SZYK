@@ -139,6 +139,52 @@ pub enum Command {
         on: bool,
     },
     ClearWrite(Id),
+    /// Studio: a new empty lane for control `key` of `app`, on `source`'s
+    /// track, or on one of its clips.
+    AddLane {
+        source: Id,
+        clip: Option<usize>,
+        app: Id,
+        key: String,
+    },
+    /// Draw a straight stroke on a lane: (x, value) to (x, value), 0..1.
+    DrawLane {
+        lane: u32,
+        from: (f32, f32),
+        to: (f32, f32),
+    },
+    EraseLane {
+        lane: u32,
+        from: f32,
+        to: f32,
+    },
+    LaneBars {
+        lane: u32,
+        bars: u32,
+    },
+    RemoveLane(u32),
+    /// Studio: add an effect after the track's clips.
+    AddTrackFx {
+        source: Id,
+        id: String,
+        release: u32,
+    },
+    /// Studio: add a modulator on `source`'s track, into `control` of `to`.
+    AddTrackMod {
+        source: Id,
+        id: String,
+        release: u32,
+        to: Id,
+        control: String,
+    },
+    /// Studio: while `clip` plays, track effect `fx` is on (Some(true)),
+    /// off (Some(false)), or as the track leaves it (None).
+    ClipFx {
+        source: Id,
+        clip: usize,
+        fx: Id,
+        on: Option<bool>,
+    },
     /// Open an app on its own, from the app browser: a rig of one.
     AddAlone {
         id: String,
@@ -373,6 +419,8 @@ pub struct CableView {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControlSlot {
+    /// The control's key, as lanes and cables name it.
+    pub key: String,
     pub label: String,
     pub value: String,
     pub normalized: f32,
@@ -407,6 +455,19 @@ pub struct StudioView {
     /// Clips hold audio at this tempo: changing it would put them out of time.
     pub tempo_locked: bool,
     pub rows: Vec<StudioRow>,
+    /// Every modulation lane.
+    pub lanes: Vec<crate::lanes::LaneView>,
+    /// Per-clip effect switches.
+    pub clip_fx: Vec<ClipFx>,
+}
+
+/// While `clip` of `source` plays, effect `fx` is switched `on`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipFx {
+    pub source: Id,
+    pub clip: usize,
+    pub fx: Id,
+    pub on: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -415,8 +476,12 @@ pub struct StudioRow {
     pub recorder: Option<Id>,
     pub clips: [crate::studio::ClipView; crate::studio::CLIPS],
     pub writing: bool,
-    /// Controls with written moves.
+    /// Lanes on this track (its own and its clips').
     pub lanes: usize,
+    /// The track's effects, after its clips, in order.
+    pub fx: Vec<Id>,
+    /// Everything the instrument's audio goes through, itself first.
+    pub chain: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

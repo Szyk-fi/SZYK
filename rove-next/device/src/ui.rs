@@ -15,7 +15,7 @@ import "fonts/ArchivoCondensed-SemiBold.ttf";
 import "fonts/ArchivoExpanded-ExtraBold.ttf";
 
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
-export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
+export struct ControlItem { key: string, label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
 export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
 export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom: image, overview: image }
@@ -30,6 +30,8 @@ export struct RowItem { cards: [ModuleItem], mods: bool }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
 export struct FootItem { label: string, bound: string, learning: bool }
+export struct DeviceItem { id: int, title: string, kind: string, hue: color, bypass: bool, fx: bool, rule: int, target: string }
+export struct LaneItem { id: int, label: string, bars: int, curve: string, position: float, playing: bool }
 export struct ClipItem { status: int, position: float, queued: bool }
 export struct ArpItem { on: bool, rate: int, mode: int, octaves: int, gate: float, hold: bool }
 export struct StudioItem { source: int, pads: bool, title: string, rig: string, hue: color, recorder: bool, clips: [ClipItem], writing: bool, lanes: int, level: float, mute: bool, solo: bool, peak: float }
@@ -2924,6 +2926,74 @@ export component ShellWindow inherits Window {
 // out for a big screen. One layout of 1920 x 1080 logical px, drawn at
 // scale 1 on a 1080p output and at scale 2 on a 4K one, so it is pixel
 // sharp on both and looks the same.
+
+// The studio navigator: a section header that opens and closes.
+component NavHead inherits Rectangle {
+    in property <string> title;
+    in property <int> count;
+    in property <bool> open;
+    in property <color> hue: Sig.white;
+    callback toggled;
+    height: 44px;
+    background: ta.pressed ? Sig.line : (ta.has-hover ? Sig.well : transparent);
+    Rectangle { x: 8px; y: (parent.height - 12px) / 2; width: 3px; height: 12px; background: open ? hue : Sig.idle; }
+    Text { x: 20px; height: parent.height; text: title; color: open ? Sig.white : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 14px; letter-spacing: 1.4px; vertical-alignment: center; }
+    Text { x: parent.width - 76px; width: 40px; height: parent.height; text: count; color: Sig.label; font-family: Sig.cond; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; }
+    Text { x: parent.width - 30px; width: 20px; height: parent.height; text: open ? "−" : "+"; color: open ? Sig.white : Sig.idle; font-family: Sig.cond; font-size: 18px; vertical-alignment: center; horizontal-alignment: center; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+}
+
+// One entry of a navigator section.
+component NavRow inherits Rectangle {
+    in property <string> title;
+    in property <string> mark: "+";
+    in property <bool> enabled: true;
+    in property <bool> on;
+    in property <color> hue: Sig.white;
+    callback clicked;
+    height: 40px;
+    background: on ? hue.with-alpha(0.12) : (ta.pressed && enabled ? Sig.line : (ta.has-hover && enabled ? Sig.well : transparent));
+    if on: Rectangle { x: 0; width: 3px; background: hue; }
+    Text { x: 20px; width: parent.width - (mark-t.preferred-width + 40px); height: parent.height; text: title; color: enabled ? (on ? hue : Sig.white) : Sig.idle; font-family: Sig.cond; font-weight: 600; font-size: 14px; vertical-alignment: center; overflow: elide; }
+    mark-t := Text { x: parent.width - self.width - 12px; width: self.preferred-width; height: parent.height; text: mark; color: ta.has-hover && enabled ? Sig.white : Sig.idle; font-family: Sig.cond; font-size: 16px; vertical-alignment: center; horizontal-alignment: right; }
+    ta := TouchArea { mouse-cursor: enabled ? pointer : default; clicked => { if (enabled) { root.clicked(); } } }
+}
+
+// A device in a track's chain, Bitwig-style: what it is, on or off, and
+// (with a clip chosen) whether that clip switches it.
+component DeviceBox inherits Rectangle {
+    in property <DeviceItem> d;
+    in property <bool> selected;
+    in property <int> scope;
+    callback pick;
+    callback bypass(bool);
+    callback rule(int);
+    width: 196px;
+    height: 176px;
+    background: selected ? d.hue.with-alpha(0.08) : Sig.well;
+    Rectangle { y: 0; height: 4px; background: d.bypass ? Sig.idle : d.hue; }
+    Text { x: 10px; y: 12px; width: parent.width - 20px; text: d.kind; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+    Text { x: 10px; y: 30px; width: parent.width - 20px; text: d.title; color: d.bypass ? Sig.label : d.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
+    if d.target != "": Text { x: 10px; y: 54px; width: parent.width - 20px; text: d.target; color: Sig.amber; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+    TouchArea { y: 0; height: 76px; mouse-cursor: pointer; clicked => { root.pick(); } }
+    if d.fx || d.kind == "EFFECT · RECORDED": Brk { x: 10px; y: 76px; width: 84px; height: 40px; label: d.bypass ? "OFF" : "ON"; hue: d.hue; on: !d.bypass; clicked => { root.bypass(!d.bypass); } }
+    if d.fx && scope >= 0: Rectangle {
+        x: 0;
+        y: 122px;
+        height: 54px;
+        Text { x: 10px; y: 0; text: "IN CLIP " + (scope + 1); color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+        HorizontalLayout {
+            x: 0;
+            y: 10px;
+            height: 44px;
+            WordTab { label: "TRACK"; on: d.rule < 0; clicked => { root.rule(-1); } }
+            WordTab { label: "ON"; on: d.rule == 1; hue: d.hue; clicked => { root.rule(1); } }
+            WordTab { label: "OFF"; on: d.rule == 0; hue: Sig.red; clicked => { root.rule(0); } }
+        }
+    }
+}
+
 export component StudioWindow inherits Window {
     title: "ROVE Studio";
     background: Sig.black;
@@ -2934,6 +3004,28 @@ export component StudioWindow inherits Window {
     in property <string> pads-play;
     in property <[StudioItem]> tracks;
     in property <[TileItem]> instruments;
+    in property <[TileItem]> effects;
+    in property <[TileItem]> modulators;
+    in property <[string]> sets;
+    in property <string> set-name;
+    in-out property <bool> nav-inst: true;
+    in-out property <bool> nav-fx: true;
+    in-out property <bool> nav-mod: false;
+    in-out property <bool> nav-proj: false;
+    // The track the bottom panel is about (the selected app's track).
+    in property <int> track-id: -1;
+    in property <string> track-title;
+    in property <color> track-hue: Sig.white;
+    in property <[int]> track-clips;
+    in property <[DeviceItem]> devices;
+    in property <[DeviceItem]> mods;
+    in property <[LaneItem]> lanes;
+    // 0 controls, 1 devices, 2 modulation.
+    in-out property <int> panel: 0;
+    // Which lanes and clip switches show: -1 the track's, 0..7 a clip's.
+    in-out property <int> scope: -1;
+    in-out property <int> lane-sel: -1;
+    in-out property <bool> erasing;
     in property <float> bpm: 120;
     in property <int> bar: 1;
     in property <int> beat: 0;
@@ -2965,6 +3057,17 @@ export component StudioWindow inherits Window {
     callback control(int, float);
     callback add-alone(string, int);
     callback arp-set(int, ArpItem);
+    callback add-fx(int, string, int);
+    callback add-mod(int, string, int, int, string);
+    callback save-set(string);
+    callback load-set(string);
+    callback add-lane(int, int, int, string);
+    callback draw-lane(int, float, float, float, float);
+    callback erase-lane(int, float, float);
+    callback lane-bars(int, int);
+    callback remove-lane(int);
+    callback clip-fx(int, int, int, int);
+    callback bypass(int, bool);
 
     // TRANSPORT
     Rectangle {
@@ -3018,29 +3121,52 @@ export component StudioWindow inherits Window {
         }
     }
 
-    // BROWSER: every instrument on the device; a click adds it as a track.
+    // NAVIGATOR: sections that open and close. Instruments add a track;
+    // effects go after the chosen track's clips; modulators go on it, into
+    // the first control of the app shown below; the project holds sets.
     Rectangle {
         x: 0;
         y: 64px;
         width: 280px;
         height: parent.height - 64px;
         Rectangle { x: parent.width - 1px; width: 1px; background: Sig.line; }
-        Text { x: 16px; y: 14px; text: "ADD AN INSTRUMENT"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+        property <length> h-inst: 44px + (nav-inst ? instruments.length * 40px + 8px : 0);
+        property <length> h-fx: 44px + (nav-fx ? 24px + effects.length * 40px + 8px : 0);
+        property <length> h-mod: 44px + (nav-mod ? 24px + modulators.length * 40px + 8px : 0);
+        property <length> h-proj: 44px + (nav-proj ? 56px + 24px + sets.length * 40px + 24px + tracks.length * 40px + 8px : 0);
         Flickable {
-            x: 0;
-            y: 40px;
             width: parent.width - 1px;
-            height: parent.height - 40px;
-            content-height: instruments.length * 44px + 8px;
-            for t[i] in instruments: Rectangle {
-                x: 8px;
-                y: i * 44px;
-                width: parent.width - 16px;
-                height: 40px;
-                background: add-ta.pressed ? Sig.line : (add-ta.has-hover ? Sig.well : transparent);
-                Text { x: 8px; width: parent.width - 60px; height: parent.height; text: t.title; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 14px; vertical-alignment: center; overflow: elide; }
-                Text { x: parent.width - 44px; width: 36px; height: parent.height; text: "+"; color: add-ta.has-hover ? Sig.white : Sig.idle; font-family: Sig.cond; font-size: 18px; vertical-alignment: center; horizontal-alignment: right; }
-                add-ta := TouchArea { mouse-cursor: pointer; clicked => { root.add-alone(t.id, t.release); } }
+            content-height: h-inst + h-fx + h-mod + h-proj;
+            NavHead { y: 0; title: "INSTRUMENTS"; count: instruments.length; open: nav-inst; toggled => { nav-inst = !nav-inst; } }
+            if nav-inst: Rectangle {
+                y: 44px;
+                height: instruments.length * 40px;
+                for t[i] in instruments: NavRow { y: i * 40px; title: t.title; clicked => { root.add-alone(t.id, t.release); } }
+            }
+            NavHead { y: h-inst; title: "EFFECTS"; count: effects.length; open: nav-fx; toggled => { nav-fx = !nav-fx; } }
+            if nav-fx: Rectangle {
+                y: h-inst + 44px;
+                height: 24px + effects.length * 40px;
+                Text { x: 20px; y: 0; height: 24px; width: parent.width - 28px; text: track-id >= 0 ? "AFTER " + track-title + "'S CLIPS" : "PICK A TRACK FIRST"; color: track-id >= 0 ? track-hue : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+                for t[i] in effects: NavRow { y: 24px + i * 40px; title: t.title; enabled: track-id >= 0; clicked => { root.add-fx(track-id, t.id, t.release); } }
+            }
+            NavHead { y: h-inst + h-fx; title: "MODULATORS"; count: modulators.length; open: nav-mod; hue: Sig.amber; toggled => { nav-mod = !nav-mod; } }
+            if nav-mod: Rectangle {
+                y: h-inst + h-fx + 44px;
+                height: 24px + modulators.length * 40px;
+                Text { x: 20px; y: 0; height: 24px; width: parent.width - 28px; text: track-id >= 0 && controls.length > 0 ? "INTO " + sel-title + " · " + controls[0].label : "PICK A TRACK FIRST"; color: track-id >= 0 ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+                for t[i] in modulators: NavRow { y: 24px + i * 40px; title: t.title; enabled: track-id >= 0 && controls.length > 0; hue: Sig.amber; clicked => { root.add-mod(track-id, t.id, t.release, sel-id, controls[0].key); } }
+            }
+            NavHead { y: h-inst + h-fx + h-mod; title: "PROJECT"; count: tracks.length; open: nav-proj; toggled => { nav-proj = !nav-proj; } }
+            if nav-proj: Rectangle {
+                y: h-inst + h-fx + h-mod + 44px;
+                height: 56px + 24px + sets.length * 40px + 24px + tracks.length * 40px;
+                Text { x: 20px; y: 6px; width: 150px; height: 44px; text: set-name == "" ? "UNSAVED" : set-name; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                Brk { x: parent.width - 96px; y: 6px; width: 84px; height: 44px; label: "SAVE"; clicked => { root.save-set(set-name); } }
+                Text { x: 20px; y: 56px; height: 24px; text: "SETS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                for n[i] in sets: NavRow { y: 80px + i * 40px; title: n; mark: "OPEN"; on: n == set-name; clicked => { root.load-set(n); } }
+                Text { x: 20px; y: 80px + sets.length * 40px; height: 24px; text: "TRACKS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                for r[i] in tracks: NavRow { y: 104px + sets.length * 40px + i * 40px; title: r.title; mark: r.lanes > 0 ? r.lanes + " LANES" : ""; on: r.source == track-id; hue: r.hue; clicked => { root.select(r.source); } }
             }
         }
     }
@@ -3066,7 +3192,7 @@ export component StudioWindow inherits Window {
             y: 0;
             width: 150px;
             height: parent.height;
-            background: r.source == sel-id ? r.hue.with-alpha(0.06) : transparent;
+            background: r.source == track-id ? r.hue.with-alpha(0.06) : transparent;
             // The header: click to show this track's controls and play it on the pads.
             Rectangle {
                 y: 8px;
@@ -3145,17 +3271,36 @@ export component StudioWindow inherits Window {
         Text { y: 688px; width: parent.width; text: "MASTER " + round(master-level * 100) + " %"; color: Sig.white; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; }
     }
 
-    // DETAIL: the selected track's controls and its arpeggiator.
+    // DETAIL: the selected track's controls, its device chain, and its
+    // modulation lanes (the track's own, or one clip's).
     Rectangle {
         x: 280px;
         y: 776px;
         width: parent.width - 280px;
         height: parent.height - 776px;
         Rectangle { y: 0; height: 1px; background: Sig.line; }
-        if sel-id < 0: Text { x: 16px; y: 24px; text: "Click a track's name to see its controls here."; color: Sig.label; font-family: Sig.cond; font-size: 15px; }
-        if sel-id >= 0: Rectangle {
-            Rectangle { x: 16px; y: 18px; width: 36px; height: 4px; background: sel-hue; }
-            Text { x: 16px; y: 30px; width: 1000px; text: sel-title; color: sel-hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; overflow: elide; }
+        HorizontalLayout {
+            x: 6px;
+            y: 6px;
+            height: 44px;
+            WordTab { label: "CONTROLS"; on: panel == 0; hue: sel-hue; clicked => { panel = 0; } }
+            WordTab { label: "DEVICES"; on: panel == 1; hue: track-hue; clicked => { panel = 1; } }
+            WordTab { label: "MODULATION"; on: panel == 2; hue: Sig.amber; clicked => { panel = 2; } }
+        }
+        if panel > 0 && track-id >= 0: HorizontalLayout {
+            x: 420px;
+            y: 6px;
+            height: 44px;
+            Text { width: 90px; text: "SHOWING"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; }
+            WordTab { label: "TRACK"; on: scope < 0; hue: track-hue; clicked => { scope = -1; lane-sel = -1; } }
+            for c[j] in track-clips: WordTab { label: "CLIP " + (j + 1); on: scope == j; hue: c > 0 ? track-hue : Sig.idle; clicked => { scope = j; lane-sel = -1; } }
+        }
+        if sel-id < 0 && track-id < 0: Text { x: 16px; y: 70px; text: "Click a track's name to see its controls here."; color: Sig.label; font-family: Sig.cond; font-size: 15px; }
+
+        // CONTROLS
+        if panel == 0 && sel-id >= 0: Rectangle {
+            Rectangle { x: 16px; y: 58px; width: 36px; height: 3px; background: sel-hue; }
+            Text { x: 64px; y: 50px; width: 800px; text: sel-title; color: sel-hue; font-family: Sig.wide; font-weight: 800; font-size: 16px; overflow: elide; }
             for c[i] in controls: ArcKnob {
                 visible: i < 8;
                 x: 16px + i * 128px;
@@ -3167,38 +3312,164 @@ export component StudioWindow inherits Window {
                 changed(v) => { root.control(i, v); }
             }
         }
-        if sel-id >= 0 && sel-sound: Rectangle {
+        if panel == 0 && sel-id >= 0 && sel-sound: Rectangle {
             x: parent.width - 560px;
             width: 548px;
-            Rectangle { x: -12px; y: 16px; width: 1px; height: parent.height - 32px; background: Sig.line; }
-            Text { x: 0; y: 18px; text: "ARPEGGIATOR"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
-            Brk { x: 0; y: 42px; width: 80px; height: 40px; label: "ARP"; sub: arp.on ? "ON" : "OFF"; hue: rgb(198, 255, 26); on: arp.on; clicked => { root.arp-set(sel-id, { on: !arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
-            Brk { x: 88px; y: 42px; width: 80px; height: 40px; label: "HOLD"; on: arp.hold; clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: !arp.hold }); } }
+            Rectangle { x: -12px; y: 60px; width: 1px; height: parent.height - 76px; background: Sig.line; }
+            Text { x: 0; y: 60px; text: "ARPEGGIATOR"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            Brk { x: 0; y: 78px; width: 80px; height: 40px; label: "ARP"; sub: arp.on ? "ON" : "OFF"; hue: rgb(198, 255, 26); on: arp.on; clicked => { root.arp-set(sel-id, { on: !arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+            Brk { x: 88px; y: 78px; width: 80px; height: 40px; label: "HOLD"; on: arp.hold; clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: !arp.hold }); } }
             HorizontalLayout {
                 x: 184px;
-                y: 40px;
+                y: 76px;
                 height: 44px;
                 for n[k] in ["1/4", "1/8", "1/16", "1/32"]: WordTab { label: n; on: arp.rate == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: k, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
             }
             HorizontalLayout {
                 x: 0;
-                y: 104px;
+                y: 126px;
                 height: 44px;
                 for n[k] in ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"]: WordTab { label: n; on: arp.mode == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: k, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
             }
-            Text { x: 0; y: 170px; text: "OCTAVES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            Text { x: 0; y: 178px; text: "OCTAVES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
             HorizontalLayout {
                 x: 0;
-                y: 186px;
+                y: 192px;
                 height: 44px;
                 for n in [1, 2, 3]: WordTab { label: n; on: arp.octaves == n; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: n, gate: arp.gate, hold: arp.hold }); } }
             }
-            Text { x: 184px; y: 170px; text: "GATE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            Text { x: 184px; y: 178px; text: "GATE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
             HorizontalLayout {
                 x: 184px;
-                y: 186px;
+                y: 192px;
                 height: 44px;
                 for g in [25, 50, 75, 100]: WordTab { label: g + "%"; on: round(arp.gate * 100) == g; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: g / 100, hold: arp.hold }); } }
+            }
+        }
+
+        // DEVICES: the track's chain left to right, then its modulators.
+        if panel == 1 && track-id >= 0: Flickable {
+            x: 0;
+            y: 56px;
+            width: parent.width;
+            height: 196px;
+            content-width: (devices.length + mods.length) * 216px + 40px;
+            for d[i] in devices: Rectangle {
+                x: 16px + i * 216px;
+                y: 8px;
+                width: 216px;
+                height: 176px;
+                DeviceBox {
+                    x: 0;
+                    d: d;
+                    scope: scope;
+                    selected: d.id == sel-id;
+                    pick => { root.select(d.id); }
+                    bypass(on) => { root.bypass(d.id, on); }
+                    rule(v) => { root.clip-fx(track-id, scope, d.id, v); }
+                }
+                if i < devices.length - 1: Rectangle { x: 198px; y: 86px; width: 16px; height: 2px; background: Sig.idle; }
+            }
+            for d[i] in mods: DeviceBox {
+                x: 32px + (devices.length + i) * 216px;
+                y: 8px;
+                d: d;
+                scope: -1;
+                selected: d.id == sel-id;
+                pick => { root.select(d.id); }
+            }
+        }
+        if panel == 1 && track-id >= 0: Text { x: 16px; y: parent.height - 50px; width: parent.width - 32px; text: "Effects after CLIPS play on the live part and the clips; pick a clip above to switch an effect for that clip. Add effects and modulators from the left."; color: Sig.label; font-family: Sig.cond; font-size: 12px; overflow: elide; }
+
+        // MODULATION: lanes of the track, or of one clip; draw on the lane.
+        if panel == 2 && track-id >= 0: Rectangle {
+            y: 56px;
+            height: parent.height - 56px - 30px;
+            Flickable {
+                x: 16px;
+                y: 0;
+                width: 360px;
+                height: parent.height - 74px;
+                content-height: lanes.length * 40px;
+                for l[i] in lanes: NavRow {
+                    y: i * 40px;
+                    width: parent.width;
+                    title: l.label;
+                    mark: l.bars + " BAR" + (l.bars > 1 ? "S" : "");
+                    on: l.id == lane-sel || (lane-sel < 0 && i == 0);
+                    hue: Sig.amber;
+                    clicked => { lane-sel = l.id; }
+                }
+            }
+            if lanes.length == 0: Text { x: 16px; y: 8px; width: 360px; text: scope < 0 ? "No lanes on this track. Turn on WRITE and move a control, or add one below." : "No lanes in clip " + (scope + 1) + ". Move a control with WRITE on while it plays, or add one below."; color: Sig.label; font-family: Sig.cond; font-size: 13px; wrap: word-wrap; }
+            Text { x: 16px; y: parent.height - 72px; width: 360px; text: "ADD A LANE FOR " + sel-title; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; overflow: elide; }
+            Flickable {
+                x: 16px;
+                y: parent.height - 56px;
+                width: 360px;
+                height: 44px;
+                content-width: controls.length * 120px;
+                HorizontalLayout {
+                    for c in controls: WordTab { label: "+ " + c.label; hue: Sig.amber; clicked => { root.add-lane(track-id, scope, sel-id, c.key); } }
+                }
+            }
+            for l[i] in lanes: Rectangle {
+                visible: l.id == lane-sel || (lane-sel < 0 && i == 0);
+                x: 400px;
+                y: 0;
+                width: parent.width - 416px;
+                height: parent.height;
+                HorizontalLayout {
+                    x: 0;
+                    y: 0;
+                    height: 44px;
+                    for b in [1, 2, 4, 8, 16]: WordTab { label: b; on: l.bars == b; hue: Sig.amber; clicked => { root.lane-bars(l.id, b); } }
+                    Rectangle { width: 24px; }
+                    WordTab { label: "DRAW"; on: !erasing; hue: Sig.amber; clicked => { erasing = false; } }
+                    WordTab { label: "ERASE"; on: erasing; hue: Sig.red; clicked => { erasing = true; } }
+                    Rectangle { width: 24px; }
+                    WordTab { label: "REMOVE LANE"; hue: Sig.red; clicked => { root.remove-lane(l.id); lane-sel = -1; } }
+                }
+                Rectangle {
+                    y: 52px;
+                    height: parent.height - 52px;
+                    background: Sig.well;
+                    for k in l.bars * 4: Rectangle { x: parent.width * k / (l.bars * 4); width: 1px; background: mod(k, 4) == 0 ? Sig.idle : Sig.line; }
+                    Path {
+                        width: parent.width;
+                        height: parent.height;
+                        viewbox-width: 1000;
+                        viewbox-height: 100;
+                        fit: fill;
+                        stroke: Sig.amber;
+                        stroke-width: 2px;
+                        commands: l.curve;
+                    }
+                    if l.playing: Rectangle { x: parent.width * l.position; width: 2px; background: Sig.white; }
+                    property <float> lx;
+                    property <float> lv;
+                    TouchArea {
+                        mouse-cursor: crosshair;
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) {
+                                lx = clamp(self.mouse-x / self.width, 0, 1);
+                                lv = clamp(1 - self.mouse-y / self.height, 0, 1);
+                                if (erasing) { root.erase-lane(l.id, lx, lx); } else { root.draw-lane(l.id, lx, lv, lx, lv); }
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                if (erasing) {
+                                    root.erase-lane(l.id, lx, clamp(self.mouse-x / self.width, 0, 1));
+                                } else {
+                                    root.draw-lane(l.id, lx, lv, clamp(self.mouse-x / self.width, 0, 1), clamp(1 - self.mouse-y / self.height, 0, 1));
+                                }
+                                lx = clamp(self.mouse-x / self.width, 0, 1);
+                                lv = clamp(1 - self.mouse-y / self.height, 0, 1);
+                            }
+                        }
+                    }
+                }
             }
         }
         for s in [status]: Text { x: 16px; y: parent.height - 26px; width: parent.width - 32px; text: s; color: Sig.label; font-family: Sig.cond; font-size: 12px; overflow: elide; }

@@ -151,6 +151,7 @@ pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
                 macros: macros(host, m.id)
                     .iter()
                     .map(|c| ControlSlot {
+                        key: c.id.to_string(),
                         label: label(host, m.id, c.id, c.label),
                         value: format_value(c.value, c.unit),
                         normalized: c.normalized,

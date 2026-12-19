@@ -16,12 +16,16 @@
 //! of its chain, so it records what you hear from that instrument, after its
 //! effects; it passes the live sound through. Mute the instrument (not the
 //! recorder) and its clips keep playing. Recorders are saved with the set
-//! like any app; clip audio is not saved yet.
+//! like any app, and their clip audio beside it (see `clip_audio`).
 //!
-//! Writing. With WRITE on for an app, every move of one of its controls is
-//! stored in a lane as long as the clips (the record length), one value per
-//! block; the lane plays back every loop, except while you are touching that
-//! control, so you can play over what you wrote and write over it again.
+//! Writing. Control moves are kept in lanes (see `lanes`): a track's own,
+//! or a clip's, which plays only with the clip.
+//!
+//! Track effects. Effects after the recorder are the track's: they process
+//! both the live instrument and its clips, like the devices after a clip
+//! slot in Live or Bitwig. Effects before it (in the rig's chain) are
+//! printed into what you record. A clip can switch each track effect on or
+//! off for as long as it plays.
 use crate::{
     space::{self, Kind, Space},
     BLOCK, SAMPLE_RATE,
@@ -44,9 +48,6 @@ pub const CLIPS: usize = looper_app::CLIP_COUNT;
 pub const BEATS_PER_BAR: u64 = 4;
 /// Record lengths offered, in bars.
 pub const LENGTHS: [u32; 4] = [1, 2, 4, 8];
-/// A touched control stays yours for this long after its last move, so a
-/// lane does not snap it back between two moves of a finger.
-const TOUCH_BLOCKS: u64 = (SAMPLE_RATE as u64 / 4) / BLOCK as u64;
 
 /// The session clock. It always runs; transport-style start and stop are
 /// clip commands, so the grid never jumps under a playing clip.
@@ -341,131 +342,131 @@ pub fn launch_lights(
     })
 }
 
-/// A control's written moves: one value per block over one loop.
-#[derive(Clone, Debug, PartialEq)]
-struct Lane {
-    app: Id,
-    key: &'static str,
-    /// Loop length in frames, fixed when the lane was started.
-    frames: u64,
-    values: Vec<Option<f32>>,
-    /// Block number of the last touch.
-    touched: u64,
-    held: f32,
-    sent: Option<f32>,
-}
-
-/// Every written lane, and which apps are writing.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Writer {
-    lanes: Vec<Lane>,
-    writing: Vec<Id>,
-}
-
-impl Writer {
-    pub fn writing(&self, app: Id) -> bool {
-        self.writing.contains(&app)
-    }
-
-    pub fn set_writing(&mut self, app: Id, on: bool) {
-        self.writing.retain(|&a| a != app);
-        if on {
-            self.writing.push(app);
-        }
-    }
-
-    /// Lanes holding moves for `app`.
-    pub fn lanes(&self, app: Id) -> usize {
-        self.lanes.iter().filter(|l| l.app == app).count()
-    }
-
-    /// The control keys `app` has lanes for.
-    pub fn keys(&self, app: Id) -> Vec<&'static str> {
-        self.lanes
-            .iter()
-            .filter(|l| l.app == app)
-            .map(|l| l.key)
-            .collect()
-    }
-
-    pub fn clear(&mut self, app: Id) {
-        self.lanes.retain(|l| l.app != app);
-    }
-
-    /// Forget apps that are gone.
-    pub fn keep(&mut self, alive: impl Fn(Id) -> bool) {
-        self.lanes.retain(|l| alive(l.app));
-        self.writing.retain(|&a| alive(a));
-    }
-
-    /// A player moved `key` of `app` to `value`. While writing, the move is
-    /// stored; either way the control is the player's for a moment.
-    pub fn touch(&mut self, clock: &Clock, app: Id, key: &'static str, value: f32) {
-        let block = clock.frame() / BLOCK as u64;
-        let writing = self.writing(app);
-        let at = match self.lanes.iter().position(|l| l.app == app && l.key == key) {
-            Some(i) => Some(i),
-            None if writing => {
-                let frames = clock.take_frames();
-                let steps = frames.div_ceil(BLOCK as u64) as usize;
-                self.lanes.push(Lane {
-                    app,
-                    key,
-                    frames,
-                    values: vec![None; steps],
-                    touched: block,
-                    held: value,
-                    sent: None,
-                });
-                Some(self.lanes.len() - 1)
-            }
-            None => None,
-        };
-        if let Some(lane) = at.and_then(|i| self.lanes.get_mut(i)) {
-            lane.touched = block;
-            lane.held = value;
-            lane.sent = Some(value);
-            if writing {
-                let step = lane.step(clock.frame());
-                if let Some(v) = lane.values.get_mut(step) {
-                    *v = Some(value);
-                }
-            }
-        }
-    }
-
-    /// Once a block, before it renders: a held control keeps being written
-    /// (so a finger that rests still records its value), the rest play back.
-    /// Returns the (app, key, value) moves to send.
-    pub fn tick(&mut self, clock: &Clock) -> Vec<(Id, &'static str, f32)> {
-        let block = clock.frame() / BLOCK as u64;
-        let mut out = Vec::new();
-        for lane in &mut self.lanes {
-            let step = lane.step(clock.frame());
-            let touching = block.saturating_sub(lane.touched) < TOUCH_BLOCKS;
-            if touching {
-                if self.writing.contains(&lane.app) {
-                    if let Some(v) = lane.values.get_mut(step) {
-                        *v = Some(lane.held);
-                    }
-                }
-                continue;
-            }
-            if let Some(Some(v)) = lane.values.get(step).copied() {
-                if lane.sent != Some(v) {
-                    lane.sent = Some(v);
-                    out.push((lane.app, lane.key, v));
-                }
-            }
-        }
-        out
+/// The effects after `source`'s recorder: the track's effects.
+pub fn track_fx(host: &Host, space: &Space, source: Id) -> Vec<Id> {
+    let chain = chain_from(host, source);
+    match chain
+        .iter()
+        .position(|id| space.module(*id).is_ok_and(|m| m.app == RECORDER))
+    {
+        Some(i) => chain[i + 1..].to_vec(),
+        None => Vec::new(),
     }
 }
 
-impl Lane {
-    fn step(&self, frame: u64) -> usize {
-        ((frame % self.frames.max(1)) / BLOCK as u64) as usize
+/// The instrument whose track `app` is on: itself, or the instrument whose
+/// chain its audio comes through.
+pub fn track_of(host: &Host, space: &Space, app: Id) -> Option<Id> {
+    if space::kind(host, app) == Some(Kind::Sound) {
+        return Some(app);
     }
+    space
+        .modules()
+        .iter()
+        .filter(|m| space::kind(host, m.id) == Some(Kind::Sound))
+        .map(|m| m.id)
+        .find(|&s| chain_from(host, s).contains(&app))
+}
+
+/// Every (instrument, recorder) pair, for reading which clips play.
+pub fn tracks(host: &Host, space: &Space) -> Vec<(Id, Id)> {
+    space
+        .modules()
+        .iter()
+        .filter(|m| space::kind(host, m.id) == Some(Kind::Sound))
+        .filter_map(|m| Some((m.id, recorder(host, space, m.id)?)))
+        .collect()
+}
+
+/// The clips playing (or overdubbing) now on `tracks`, into `out`.
+pub fn playing(host: &Host, tracks: &[(Id, Id)], out: &mut Vec<(Id, usize)>) {
+    out.clear();
+    for &(source, rec) in tracks {
+        for t in 0..CLIPS {
+            let s = host
+                .report(rec, t as u32 * 4 + looper::STATUS)
+                .unwrap_or(EMPTY);
+            if s == PLAYING || s == OVERDUBBING {
+                out.push((source, t));
+            }
+        }
+    }
+}
+
+/// A clip's length in whole bars (at least 1), or None while it is empty.
+pub fn clip_bars(host: &Host, clock: &Clock, recorder: Id, clip: usize) -> Option<u32> {
+    let seconds = host.report(recorder, clip as u32 * 4 + looper::SECONDS)?;
+    if seconds <= 0.0 {
+        return None;
+    }
+    let frames = f64::from(seconds) * f64::from(SAMPLE_RATE);
+    Some(((frames / clock.bar_frames() as f64).round() as u32).clamp(1, 16))
+}
+
+/// Add effect `id` as the track's last effect (after its recorder, which is
+/// made first when missing). Returns the new effect's id.
+pub fn add_track_fx(
+    host: &mut Host,
+    registry: &Registry,
+    store: &rove_runtime::cartridge_store::Store,
+    space: &mut Space,
+    source: Id,
+    (id, release): (&str, u32),
+) -> Result<Id, String> {
+    let rec = ensure_recorder(host, registry, store, space, source)?;
+    let tail = *chain_from(host, rec).last().ok_or("no chain")?;
+    let rig = space.module(source)?.rig;
+    let (selected, current) = (space.selected(), space.current_rig());
+    space.enter_rig(Some(rig))?;
+    let added = space.add(host, registry, store, id, release);
+    space.enter_rig(current)?;
+    let fx = added?;
+    if space::kind(host, fx) != Some(Kind::Effect) {
+        let _ = space.remove(host, fx);
+        return Err("a track effect takes audio in".into());
+    }
+    space.link(host, tail, fx, None, None)?;
+    if let Some(s) = selected {
+        space.select(s)?;
+    }
+    Ok(fx)
+}
+
+/// Add modulator `id` in `source`'s rig, cabled into `control` of `to`
+/// (an app on the track), the way a Bitwig modulator sits on its device.
+#[allow(clippy::too_many_arguments)]
+pub fn add_track_mod(
+    host: &mut Host,
+    registry: &Registry,
+    store: &rove_runtime::cartridge_store::Store,
+    space: &mut Space,
+    source: Id,
+    (id, release): (&str, u32),
+    to: Id,
+    control: &str,
+) -> Result<Id, String> {
+    if !chain_from(host, source).contains(&to) {
+        return Err("that app is not on this track".into());
+    }
+    let rig = space.module(source)?.rig;
+    let (selected, current) = (space.selected(), space.current_rig());
+    space.enter_rig(Some(rig))?;
+    let added = space.add(host, registry, store, id, release);
+    space.enter_rig(current)?;
+    let m = added?;
+    let linked = if space::kind(host, m) == Some(Kind::Modulator) {
+        space.link(host, m, to, Some(control), None)
+    } else {
+        Err("that is not a modulator".into())
+    };
+    if let Err(e) = linked {
+        let _ = space.remove(host, m);
+        return Err(e);
+    }
+    if let Some(s) = selected {
+        space.select(s)?;
+    }
+    Ok(m)
 }
 
 /// The key a macro index names, if it is a control that can move live.
@@ -533,7 +534,7 @@ pub fn view(
     host: &Host,
     space: &Space,
     clock: &Clock,
-    writer: &Writer,
+    lanes: &crate::lanes::Lanes,
 ) -> crate::messages::StudioView {
     let (bar, beat) = clock.position();
     let rows = space
@@ -546,8 +547,10 @@ pub fn view(
                 source: m.id,
                 recorder,
                 clips: recorder.map(|r| clips(host, r)).unwrap_or_default(),
-                writing: writer.writing(m.id),
-                lanes: writer.lanes(m.id),
+                writing: lanes.writing(m.id),
+                lanes: lanes.count(m.id),
+                fx: track_fx(host, space, m.id),
+                chain: chain_from(host, m.id),
             }
         })
         .collect();
@@ -560,6 +563,8 @@ pub fn view(
         launch: clock.launch,
         tempo_locked: holds_audio(host, space),
         rows,
+        lanes: lanes.view(clock),
+        clip_fx: Vec::new(),
     }
 }
 
@@ -607,38 +612,6 @@ mod tests {
         let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
         c.advance(&mut l, &mut r);
         assert!(l.iter().any(|s| s.abs() > 0.01));
-    }
-
-    #[test]
-    fn written_moves_play_back_each_loop_but_never_over_a_finger() {
-        let mut c = Clock {
-            bars: 1,
-            ..Clock::default()
-        };
-        let mut w = Writer::default();
-        w.set_writing(7, true);
-        w.touch(&c, 7, "cutoff", 0.9);
-        assert_eq!(w.lanes(7), 1);
-        // While held, the lane keeps the finger's value and sends nothing.
-        assert!(w.tick(&c).is_empty());
-        let start = c.frame();
-        // Let go, and come round to the same place in the next loop.
-        let loop_blocks = (c.take_frames() / BLOCK as u64) as usize;
-        run(&mut c, loop_blocks);
-        // Steps land on block boundaries; this loop length is whole blocks.
-        assert_eq!(c.frame() - start, c.take_frames());
-        w.set_writing(7, false);
-        assert!(
-            w.tick(&c).is_empty(),
-            "the control is still at 0.9: nothing to send"
-        );
-        // A touch when not writing takes the control without writing.
-        w.touch(&c, 7, "cutoff", 0.1);
-        run(&mut c, loop_blocks);
-        let sent = w.tick(&c);
-        assert_eq!(sent, vec![(7, "cutoff", 0.9)], "the lane still holds 0.9");
-        w.clear(7);
-        assert_eq!(w.lanes(7), 0);
     }
 
     #[test]

@@ -266,7 +266,7 @@ pub fn load(
     store: &Store,
     store_dir: &Path,
     name: &str,
-) -> Result<Option<String>, String> {
+) -> Result<(Option<String>, Vec<Option<Id>>), String> {
     let file = read(&path(store_dir, name))?;
     space.clear(host);
     // A set saved before rigs: all its apps in one rig named after the set.
@@ -345,5 +345,5 @@ pub fn load(
     if !skipped.is_empty() {
         warnings.push(format!("clips not loaded: {}", skipped.join(", ")));
     }
-    Ok((!warnings.is_empty()).then(|| warnings.join("; ")))
+    Ok(((!warnings.is_empty()).then(|| warnings.join("; ")), ids))
 }

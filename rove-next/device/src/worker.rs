@@ -54,7 +54,12 @@ pub struct Worker {
     /// Keys down on DJ pads, for the pad lights.
     dj_lit: Vec<u8>,
     clock: crate::studio::Clock,
-    writer: crate::studio::Writer,
+    lanes: crate::lanes::Lanes,
+    /// (instrument, recorder) pairs, refreshed with each snapshot, so a
+    /// block reads which clips play without walking the patch.
+    tracks: Vec<(Id, Id)>,
+    playing: Vec<(Id, usize)>,
+    clip_fx: Vec<crate::messages::ClipFx>,
     /// Arpeggiators by app: keys for an app whose arpeggiator is on go here
     /// instead of to the app.
     arps: Vec<(Id, crate::arp::Arp)>,
@@ -109,7 +114,10 @@ impl Worker {
             dj_held: Vec::with_capacity(16),
             dj_lit: Vec::with_capacity(16),
             clock: crate::studio::Clock::default(),
-            writer: crate::studio::Writer::default(),
+            lanes: crate::lanes::Lanes::default(),
+            tracks: Vec::new(),
+            playing: Vec::with_capacity(crate::studio::CLIPS * 8),
+            clip_fx: Vec::new(),
             arps: Vec::new(),
             arp_out: Vec::with_capacity(8),
             error,
@@ -247,7 +255,7 @@ impl Worker {
             let Some(index) = crate::dj_pads::index(key, pads.base) else {
                 return Ok(());
             };
-            let rows = crate::studio::view(&self.host, &self.space, &self.clock, &self.writer).rows;
+            let rows = crate::studio::view(&self.host, &self.space, &self.clock, &self.lanes).rows;
             let Some((source, clip)) = crate::studio::launch_target(&rows, pads, index) else {
                 return Ok(());
             };
@@ -500,8 +508,7 @@ impl Worker {
                 host.set(r, id, control, value.clamp(0.0, 1.0))
                     .map_err(|e| format!("control: {e:?}"))?;
                 if let Some(key) = crate::studio::live_key(host, id, index) {
-                    self.writer
-                        .touch(&self.clock, id, key, value.clamp(0.0, 1.0));
+                    self.touch(id, key, value.clamp(0.0, 1.0));
                 }
             }
             Command::Tempo(bpm) => {
@@ -576,9 +583,114 @@ impl Worker {
             }
             Command::Write { app, on } => {
                 self.space.module(app)?;
-                self.writer.set_writing(app, on);
+                self.lanes.set_writing(app, on);
             }
-            Command::ClearWrite(app) => self.writer.clear(app),
+            Command::ClearWrite(app) => self.lanes.clear(app),
+            Command::AddLane {
+                source,
+                clip,
+                app,
+                key,
+            } => {
+                let key = host
+                    .state(app)
+                    .and_then(|s| s.descriptor().control(&key))
+                    .filter(|c| matches!(c.update, rove_sdk::app::Update::Live))
+                    .map(|c| c.parameter.id)
+                    .ok_or("that control cannot move live")?;
+                if crate::studio::track_of(host, &self.space, app) != Some(source) {
+                    return Err("that app is not on this track".into());
+                }
+                let (owner, bars) = match clip {
+                    None => (crate::lanes::Owner::Track(source), self.clock.bars),
+                    Some(clip) => {
+                        let bars = crate::studio::recorder(host, &self.space, source)
+                            .and_then(|rec| crate::studio::clip_bars(host, &self.clock, rec, clip))
+                            .unwrap_or(self.clock.bars);
+                        (crate::lanes::Owner::Clip { source, clip }, bars)
+                    }
+                };
+                self.lanes.add(owner, app, key, bars);
+            }
+            Command::DrawLane { lane, from, to } => {
+                if !self.lanes.draw(lane, from, to) {
+                    return Err("no such lane".into());
+                }
+            }
+            Command::EraseLane { lane, from, to } => {
+                if !self.lanes.erase(lane, from, to) {
+                    return Err("no such lane".into());
+                }
+            }
+            Command::LaneBars { lane, bars } => {
+                if !self.lanes.set_bars(lane, bars) {
+                    return Err("lanes are 1, 2, 4, 8 or 16 bars".into());
+                }
+            }
+            Command::RemoveLane(lane) => {
+                self.lanes.remove(lane);
+            }
+            Command::AddTrackFx {
+                source,
+                id,
+                release,
+            } => {
+                crate::studio::add_track_fx(
+                    host,
+                    r,
+                    store,
+                    &mut self.space,
+                    source,
+                    (&id, release),
+                )?;
+                self.tracks = crate::studio::tracks(&self.host, &self.space);
+                self.show_selected();
+            }
+            Command::AddTrackMod {
+                source,
+                id,
+                release,
+                to,
+                control,
+            } => {
+                crate::studio::add_track_mod(
+                    host,
+                    r,
+                    store,
+                    &mut self.space,
+                    source,
+                    (&id, release),
+                    to,
+                    &control,
+                )?;
+                self.show_selected();
+            }
+            Command::ClipFx {
+                source,
+                clip,
+                fx,
+                on,
+            } => {
+                if clip >= crate::studio::CLIPS
+                    || !crate::studio::track_fx(host, &self.space, source).contains(&fx)
+                {
+                    return Err("that effect is not on this track".into());
+                }
+                self.clip_fx
+                    .retain(|c| !(c.source == source && c.clip == clip && c.fx == fx));
+                if let Some(on) = on {
+                    self.clip_fx.push(crate::messages::ClipFx {
+                        source,
+                        clip,
+                        fx,
+                        on,
+                    });
+                    // Playing now: switch at once, as a clip start would.
+                    if self.lanes.running(source) == Some(clip) {
+                        host.bypass(fx, !on).map_err(|e| format!("{e:?}"))?;
+                    }
+                }
+            }
             Command::SaveSet(name) => {
                 let name = if name.trim().is_empty() {
                     self.set_name.clone()
@@ -588,11 +700,12 @@ impl Worker {
                 sets::save(&self.store_dir, &sets::capture(&self.space, host, &name))?;
                 let clips = crate::clip_audio::folder(&self.store_dir, &name);
                 crate::clip_audio::save(host, &self.space, &clips)?;
+                crate::lane_file::save(&self.space, &self.lanes, &self.clip_fx, &clips)?;
                 self.set_name = name;
                 self.snapshot.sets = sets::list(&self.store_dir);
             }
             Command::LoadSet(name) => {
-                let warning = sets::load(
+                let (warning, ids) = sets::load(
                     &mut self.space,
                     &mut self.host,
                     r,
@@ -600,6 +713,24 @@ impl Worker {
                     &self.store_dir,
                     &name,
                 )?;
+                self.lanes = crate::lanes::Lanes::default();
+                self.clip_fx.clear();
+                let skipped = crate::lane_file::load(
+                    &self.host,
+                    &crate::clip_audio::folder(&self.store_dir, &name),
+                    |i| ids.get(i).copied().flatten(),
+                    &mut self.lanes,
+                    &mut self.clip_fx,
+                );
+                let warning = match skipped {
+                    Ok(0) => warning,
+                    Ok(n) => Some(format!(
+                        "{}{n} lanes or clip switches not loaded",
+                        warning.map(|w| w + "; ").unwrap_or_default()
+                    )),
+                    Err(e) => Some(warning.map(|w| w + "; ").unwrap_or_default() + &e),
+                };
+                self.tracks = crate::studio::tracks(&self.host, &self.space);
                 self.set_name = name;
                 self.show_selected();
                 if let Some(w) = warning {
@@ -609,12 +740,17 @@ impl Worker {
             Command::NewSet => {
                 self.release_held(None);
                 self.space.clear(&mut self.host);
+                // New apps may reuse old ids: lanes must not follow them.
+                self.lanes = crate::lanes::Lanes::default();
+                self.clip_fx.clear();
                 self.set_name = "New set".into();
                 self.show_selected();
             }
             Command::Session(n) => {
                 self.release_held(None);
                 self.space.clear(&mut self.host);
+                self.lanes = crate::lanes::Lanes::default();
+                self.clip_fx.clear();
                 self.set_name = format!("{n} apps");
                 let steps = crate::session_gen::plan(&self.snapshot.catalog, n);
                 let (host, r, store) = (&mut self.host, &self.registry, &self.store);
@@ -684,14 +820,32 @@ impl Worker {
                 .shell
                 .show(&mut self.host, id)
                 .map_err(|e| format!("{e:?}")),
-            Command::Control { slot, value } => self
-                .shell
-                .snapshot(&self.host)
-                .and_then(|v| {
-                    self.shell
-                        .control(&mut self.host, r, v.generation, slot, value.clamp(0.0, 1.0))
-                })
-                .map_err(|e| format!("{e:?}")),
+            Command::Control { slot, value } => {
+                let value = value.clamp(0.0, 1.0);
+                let done = self
+                    .shell
+                    .snapshot(&self.host)
+                    .and_then(|v| {
+                        let key = v.visible().get(slot).map(|c| (v.instance, c.id));
+                        self.shell
+                            .control(&mut self.host, r, v.generation, slot, value)
+                            .map(|_| key)
+                    })
+                    .map_err(|e| format!("{e:?}"));
+                // A move on the app screen is written like a quick control.
+                if let Ok(Some((app, key))) = done {
+                    let live = self
+                        .host
+                        .state(app)
+                        .and_then(|s| s.descriptor().control(key))
+                        .filter(|c| matches!(c.update, rove_sdk::app::Update::Live))
+                        .map(|c| c.parameter.id);
+                    if let Some(key) = live {
+                        self.touch(app, key, value);
+                    }
+                }
+                done.map(|_| ())
+            }
             Command::Page(index) => self
                 .shell
                 .snapshot(&self.host)
@@ -772,10 +926,21 @@ impl Worker {
                 let _ = self.host.note(*id, event);
             }
         }
-        for (app, key, value) in self.writer.tick(&self.clock) {
+        crate::studio::playing(&self.host, &self.tracks, &mut self.playing);
+        let (moves, begun) = self.lanes.tick(&self.clock, &self.playing);
+        for (app, key, value) in moves {
             // A written move whose app is gone or whose control changed is
             // dropped; the lane is cleaned up with the app.
             let _ = self.host.set(&self.registry, app, key, value);
+        }
+        for (source, clip) in begun {
+            for c in self
+                .clip_fx
+                .iter()
+                .filter(|c| c.source == source && c.clip == clip)
+            {
+                let _ = self.host.bypass(c.fx, !c.on);
+            }
         }
         let result = match input {
             Some((l, r)) => {
@@ -803,6 +968,24 @@ impl Worker {
         took
     }
 
+    /// A player moved `key` of `app`: the move goes to the lane of the clip
+    /// playing on the app's track, or the track's own lane.
+    fn touch(&mut self, app: Id, key: &'static str, value: f32) {
+        let Some(source) = crate::studio::track_of(&self.host, &self.space, app) else {
+            return;
+        };
+        let (owner, bars) = match self.lanes.running(source) {
+            Some(clip) => {
+                let bars = crate::studio::recorder(&self.host, &self.space, source)
+                    .and_then(|rec| crate::studio::clip_bars(&self.host, &self.clock, rec, clip))
+                    .unwrap_or(self.clock.bars);
+                (crate::lanes::Owner::Clip { source, clip }, bars)
+            }
+            None => (crate::lanes::Owner::Track(source), self.clock.bars),
+        };
+        self.lanes.touch(&self.clock, owner, bars, app, key, value);
+    }
+
     pub fn snapshot(&mut self) -> Snapshot {
         self.snapshot.modules = crate::view::modules(&self.host, &self.space, &self.scopes);
         for m in &mut self.snapshot.modules {
@@ -811,11 +994,15 @@ impl Worker {
         self.snapshot.rigs = crate::view::rigs(&self.space, &self.snapshot.modules);
         self.snapshot.current_rig = self.space.current_rig();
         let space = &self.space;
-        self.writer.keep(|id| space.module(id).is_ok());
+        self.lanes.keep(|id| space.module(id).is_ok());
+        self.clip_fx
+            .retain(|c| space.module(c.source).is_ok() && space.module(c.fx).is_ok());
+        self.tracks = crate::studio::tracks(&self.host, &self.space);
         self.arps.retain(|a| space.module(a.0).is_ok());
         self.snapshot.arps = self.arps.iter().map(|a| (a.0, a.1.settings())).collect();
         self.snapshot.studio =
-            crate::studio::view(&self.host, &self.space, &self.clock, &self.writer);
+            crate::studio::view(&self.host, &self.space, &self.clock, &self.lanes);
+        self.snapshot.studio.clip_fx = self.clip_fx.clone();
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);
@@ -864,6 +1051,7 @@ impl Worker {
                     .visible()
                     .iter()
                     .map(|c| ControlSlot {
+                        key: c.id.to_string(),
                         label: crate::view::label(&self.host, v.instance, c.id, c.label),
                         value: crate::view::format_value(c.value, c.unit),
                         normalized: c.normalized,

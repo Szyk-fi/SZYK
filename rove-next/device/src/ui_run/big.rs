@@ -2,7 +2,8 @@
 //! 7 inch screen, laid out once at 1920 x 1080 logical px and drawn at
 //! scale 1 for a 1080p output or scale 2 for a 4K one.
 use super::*;
-use crate::ui::{ArpItem, StudioWindow};
+use crate::ui::{ArpItem, DeviceItem, LaneItem, StudioWindow};
+use rove_device::lanes::Owner;
 use slint::platform::WindowEvent;
 
 /// The monitor the studio is drawn for.
@@ -109,6 +110,85 @@ pub fn open(worker: &Rc<WorkerHandle>, output: Output) -> Result<StudioWindow, S
             hold: a.hold,
         },
     });
+    let release = |r: i32| u32::try_from(r).unwrap_or(1);
+    send!(on_add_fx, |src: i32, app: SharedString, r: i32| {
+        Command::AddTrackFx {
+            source: id(src),
+            id: app.to_string(),
+            release: release(r),
+        }
+    });
+    send!(on_add_mod, |src: i32,
+                       app: SharedString,
+                       r: i32,
+                       to: i32,
+                       control: SharedString| {
+        Command::AddTrackMod {
+            source: id(src),
+            id: app.to_string(),
+            release: release(r),
+            to: id(to),
+            control: control.to_string(),
+        }
+    });
+    send!(on_save_set, |name: SharedString| Command::SaveSet(
+        name.to_string()
+    ));
+    send!(on_load_set, |name: SharedString| Command::LoadSet(
+        name.to_string()
+    ));
+    send!(on_add_lane, |src: i32,
+                        clip: i32,
+                        app: i32,
+                        key: SharedString| {
+        Command::AddLane {
+            source: id(src),
+            clip: usize::try_from(clip).ok(),
+            app: id(app),
+            key: key.to_string(),
+        }
+    });
+    send!(on_draw_lane, |lane: i32,
+                         x0: f32,
+                         v0: f32,
+                         x1: f32,
+                         v1: f32| {
+        Command::DrawLane {
+            lane: u32::try_from(lane).unwrap_or(0),
+            from: (x0, v0),
+            to: (x1, v1),
+        }
+    });
+    send!(on_erase_lane, |lane: i32, x0: f32, x1: f32| {
+        Command::EraseLane {
+            lane: u32::try_from(lane).unwrap_or(0),
+            from: x0,
+            to: x1,
+        }
+    });
+    send!(on_lane_bars, |lane: i32, bars: i32| Command::LaneBars {
+        lane: u32::try_from(lane).unwrap_or(0),
+        bars: u32::try_from(bars).unwrap_or(0),
+    });
+    send!(on_remove_lane, |lane: i32| Command::RemoveLane(
+        u32::try_from(lane).unwrap_or(0)
+    ));
+    send!(on_clip_fx, |src: i32, clip: i32, fx: i32, rule: i32| {
+        Command::ClipFx {
+            source: id(src),
+            clip: count(clip),
+            fx: id(fx),
+            on: match rule {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            },
+        }
+    });
+    send!(on_bypass, |app: i32, on: bool| Command::Bypass {
+        id: id(app),
+        on
+    });
     win.show().map_err(|e| e.to_string())?;
     Ok(win)
 }
@@ -164,6 +244,29 @@ pub fn apply(win: &StudioWindow, s: &Snapshot) {
         playing.join(" + ").into()
     });
     win.set_status(s.error.clone().unwrap_or_default().into());
+    let navigator = |kind: &str| -> Vec<TileItem> {
+        s.catalog
+            .iter()
+            .filter(|t| t.kind == kind)
+            .map(tile)
+            .collect()
+    };
+    // The clips recorder and the Busker looper are not effects a track adds.
+    let mut effects = navigator("effect");
+    effects.retain(|t| t.id != rove_device::studio::RECORDER && t.id != "looper");
+    sync!(win, get_effects, set_effects, effects);
+    sync!(win, get_modulators, set_modulators, navigator("modulator"));
+    sync!(
+        win,
+        get_sets,
+        set_sets,
+        s.sets
+            .iter()
+            .map(|n| SharedString::from(n.as_str()))
+            .collect()
+    );
+    win.set_set_name(s.set_name.as_str().into());
+    track(win, s);
     let Some(app) = &s.app else {
         win.set_sel_id(-1);
         return;
@@ -194,4 +297,168 @@ pub fn apply(win: &StudioWindow, s: &Snapshot) {
         gate: a.gate,
         hold: a.hold,
     });
+}
+
+/// The track the bottom panel is about: the one the shown app is on, or
+/// the last one while the shown app is on none; its chain, modulators and
+/// lanes for the chosen scope.
+fn track(win: &StudioWindow, s: &Snapshot) {
+    let rows = &s.studio.rows;
+    let shown = s.app.as_ref().map(|a| a.instance);
+    let kept = Some(id(win.get_track_id()));
+    let row = shown
+        .and_then(|a| rows.iter().find(|r| r.chain.contains(&a)))
+        .or_else(|| {
+            shown.and_then(|a| {
+                // A modulator shown: the track it modulates.
+                let to = s.cables.iter().find(|c| c.kind == "mod" && c.from == a)?.to;
+                rows.iter().find(|r| r.chain.contains(&to))
+            })
+        })
+        .or_else(|| rows.iter().find(|r| Some(r.source) == kept))
+        .or_else(|| rows.first());
+    let Some(row) = row else {
+        win.set_track_id(-1);
+        return;
+    };
+    let module = |i: Id| s.modules.iter().find(|m| m.id == i);
+    if win.get_track_id() != int(row.source) {
+        win.set_scope(-1);
+        win.set_lane_sel(-1);
+    }
+    win.set_track_id(int(row.source));
+    if let Some(m) = module(row.source) {
+        win.set_track_title(m.title.to_uppercase().into());
+        win.set_track_hue(app_hue(m));
+    }
+    sync!(
+        win,
+        get_track_clips,
+        set_track_clips,
+        row.clips
+            .iter()
+            .map(|c| i32::from(c.status > 0.0))
+            .collect()
+    );
+    let scope = usize::try_from(win.get_scope()).ok();
+    let devices = row
+        .chain
+        .iter()
+        .filter_map(|&d| {
+            let m = module(d)?;
+            let fx = row.fx.contains(&d);
+            let rule = scope
+                .and_then(|clip| {
+                    s.studio
+                        .clip_fx
+                        .iter()
+                        .find(|c| c.source == row.source && c.clip == clip && c.fx == d)
+                })
+                .map_or(-1, |c| i32::from(c.on));
+            let kind = if d == row.source {
+                "INSTRUMENT"
+            } else if Some(d) == row.recorder {
+                "CLIPS"
+            } else if fx {
+                "TRACK EFFECT"
+            } else {
+                "EFFECT · RECORDED"
+            };
+            Some(DeviceItem {
+                id: int(d),
+                title: m.title.as_str().into(),
+                kind: kind.into(),
+                hue: app_hue(m),
+                bypass: m.bypass,
+                fx,
+                rule,
+                target: SharedString::new(),
+            })
+        })
+        .collect();
+    sync!(win, get_devices, set_devices, devices);
+    let mods = s
+        .cables
+        .iter()
+        .filter(|c| c.kind == "mod" && row.chain.contains(&c.to))
+        .filter_map(|c| {
+            let m = module(c.from)?;
+            let to = module(c.to)?;
+            Some(DeviceItem {
+                id: int(c.from),
+                title: m.title.as_str().into(),
+                kind: "MODULATOR".into(),
+                hue: rgb(255, 178, 26),
+                bypass: false,
+                fx: false,
+                rule: -1,
+                target: format!("→ {} · {}", to.title, c.label).into(),
+            })
+        })
+        .collect();
+    sync!(win, get_mods, set_mods, mods);
+    let lanes = s
+        .studio
+        .lanes
+        .iter()
+        .filter(|l| match (l.owner, scope) {
+            (Owner::Track(src), None) => src == row.source,
+            (Owner::Clip { source, clip }, Some(c)) => source == row.source && clip == c,
+            _ => false,
+        })
+        .map(|l| {
+            let app = module(l.app);
+            let label = app
+                .and_then(|m| m.macros.iter().find(|c| c.key == l.key))
+                .map(|c| c.label.clone())
+                .or_else(|| {
+                    s.app
+                        .as_ref()
+                        .filter(|a| a.instance == l.app)
+                        .and_then(|a| a.controls.iter().find(|c| c.key == l.key))
+                        .map(|c| c.label.clone())
+                })
+                .unwrap_or_else(|| l.key.clone());
+            LaneItem {
+                id: i32::try_from(l.id).unwrap_or(0),
+                label: format!("{} · {}", app.map_or("?", |m| m.title.as_str()), label).into(),
+                bars: i32::try_from(l.bars).unwrap_or(1),
+                curve: curve(&l.points).into(),
+                position: l.position.unwrap_or(0.0),
+                playing: l.position.is_some(),
+            }
+        })
+        .collect();
+    sync!(win, get_lanes, set_lanes, lanes);
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb_u8(r, g, b)
+}
+
+/// A lane's written stretches as path commands in a 1000 x 100 box (value
+/// 1 at the top); an unwritten point breaks the line.
+fn curve(points: &[Option<f32>]) -> String {
+    let n = points.len().max(1) as f32;
+    let mut out = String::with_capacity(points.len() * 16);
+    let mut drawing = false;
+    for (i, p) in points.iter().enumerate() {
+        match p {
+            Some(v) => {
+                let (x, y) = (i as f32 * 1000.0 / n, 100.0 - v * 100.0);
+                out += &format!("{} {x:.1} {y:.1} ", if drawing { "L" } else { "M" });
+                if !drawing {
+                    // A lone point still shows: a short flat step.
+                    out += &format!("L {:.1} {y:.1} ", x + 1000.0 / n);
+                }
+                drawing = true;
+            }
+            None => drawing = false,
+        }
+    }
+    if out.is_empty() {
+        // An empty path is not drawn; keep the command list valid.
+        out.push_str("M 0 100");
+    }
+    out
 }
