@@ -137,7 +137,17 @@ impl Worker {
         };
         let mut tiles: Vec<Tile> = Vec::new();
         for p in &packages {
-            let kind = crate::view::kind(p.icon());
+            // The icon is the cartridge author's; whether it takes audio
+            // and no notes is the engine's, and decides what it does in a
+            // set (an icon can say synth on a filter).
+            let takes_audio = self
+                .registry
+                .descriptor(p.engine())
+                .is_some_and(|d| d.audio_input && !d.note_input);
+            let kind = match crate::view::kind(p.icon()) {
+                "synth" if takes_audio => "effect",
+                other => other,
+            };
             let tile = Tile {
                 id: p.id().to_string(),
                 release: p.release(),
@@ -243,7 +253,7 @@ impl Worker {
             };
             let (host, r, store) = (&mut self.host, &self.registry, &self.store);
             let rec = crate::studio::ensure_recorder(host, r, store, &mut self.space, source)?;
-            return crate::studio::act(
+            let result = crate::studio::act(
                 host,
                 r,
                 &self.clock,
@@ -251,6 +261,8 @@ impl Worker {
                 clip,
                 crate::studio::ClipAction::Press,
             );
+            self.show_selected();
+            return result;
         }
         // A retrigger releases the key's previous owners first.
         let stale: Vec<Id> = self
@@ -556,6 +568,8 @@ impl Worker {
                         .ok_or("nothing recorded on this instrument")?,
                 };
                 crate::studio::act(host, r, &self.clock, rec, clip, action)?;
+                // A new recorder must not take over the app view.
+                self.show_selected();
             }
             Command::Scene(clip) => {
                 crate::studio::scene(host, r, &self.space, &self.clock, clip)?;

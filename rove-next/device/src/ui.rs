@@ -2919,4 +2919,289 @@ export component ShellWindow inherits Window {
     }
     init => { fs.focus(); }
 }
+
+// The studio on a monitor: the same session as the 7 inch screen, laid
+// out for a big screen. One layout of 1920 x 1080 logical px, drawn at
+// scale 1 on a 1080p output and at scale 2 on a 4K one, so it is pixel
+// sharp on both and looks the same.
+export component StudioWindow inherits Window {
+    title: "ROVE Studio";
+    background: Sig.black;
+    width: 1920px;
+    height: 1080px;
+    in property <string> output-label;
+    in property <string> status;
+    in property <string> pads-play;
+    in property <[StudioItem]> tracks;
+    in property <[TileItem]> instruments;
+    in property <float> bpm: 120;
+    in property <int> bar: 1;
+    in property <int> beat: 0;
+    in property <int> bars: 2;
+    in property <bool> click-on;
+    in property <int> launch-on: 0;
+    in property <bool> tempo-locked;
+    in property <float> master-level: 1;
+    in-out property <int> clip-mode: 0;
+    // The track whose controls show below.
+    in property <int> sel-id: -1;
+    in property <string> sel-title;
+    in property <color> sel-hue: Sig.white;
+    in property <bool> sel-sound;
+    in property <[ControlItem]> controls;
+    in property <ArpItem> arp;
+    callback tempo(float);
+    callback bars-set(int);
+    callback click(bool);
+    callback launch(int);
+    callback clip-pressed(int, int, int);
+    callback scene(int);
+    callback write(int, bool);
+    callback clear-write(int);
+    callback mix(int, float, bool, bool);
+    callback set-master(float);
+    callback play-pads(int);
+    callback select(int);
+    callback control(int, float);
+    callback add-alone(string, int);
+    callback arp-set(int, ArpItem);
+
+    // TRANSPORT
+    Rectangle {
+        y: 0;
+        height: 64px;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 22px;
+            Text { width: 244px; text: "ROVE STUDIO"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 20px; letter-spacing: 2px; vertical-alignment: center; }
+            VerticalLayout {
+                Text { height: 14px; text: tempo-locked ? "TEMPO · LOCKED" : "TEMPO"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                HorizontalLayout {
+                    Brk { width: 44px; label: "−"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(bpm - 1); } }
+                    Text { width: 70px; text: round(bpm); color: tempo-locked ? Sig.label : Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
+                    Brk { width: 44px; label: "+"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(bpm + 1); } }
+                }
+            }
+            VerticalLayout {
+                Text { height: 14px; text: "TAKE · BARS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                HorizontalLayout { for l in [1, 2, 4, 8]: WordTab { label: l; on: bars == l; hue: Sig.red; clicked => { root.bars-set(l); } } }
+            }
+            VerticalLayout {
+                Text { height: 14px; text: "LAUNCH ON"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                HorizontalLayout {
+                    WordTab { label: "BAR"; on: launch-on == 0; clicked => { root.launch(0); } }
+                    WordTab { label: "BEAT"; on: launch-on == 1; clicked => { root.launch(1); } }
+                    WordTab { label: "NOW"; on: launch-on == 2; clicked => { root.launch(2); } }
+                }
+            }
+            VerticalLayout {
+                Text { height: 14px; text: "A CLICK ON A CLIP"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                HorizontalLayout {
+                    WordTab { label: "PLAYS"; on: clip-mode == 0; clicked => { clip-mode = 0; } }
+                    WordTab { label: "UNDOES"; on: clip-mode == 1; hue: Sig.amber; clicked => { clip-mode = 1; } }
+                    WordTab { label: "CLEARS"; on: clip-mode == 2; hue: Sig.red; clicked => { clip-mode = 2; } }
+                }
+            }
+            Brk { y: 12px; width: 72px; height: 44px; label: "CLICK"; on: click-on; clicked => { root.click(!click-on); } }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 220px;
+                for i in 4: Rectangle { x: mod(i, 2) * 7px; y: (parent.height - 13px) / 2 + floor(i / 2) * 7px; width: 6px; height: 6px; background: Sig.white; }
+                for p in [pads-play]: Text { x: 20px; width: parent.width - 20px; height: parent.height; text: "PADS · " + p; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            }
+            ClockChip { bpm: bpm; bar: bar; beat: beat; }
+            for o in [output-label]: Text { width: 130px; text: o; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+    }
+
+    // BROWSER: every instrument on the device; a click adds it as a track.
+    Rectangle {
+        x: 0;
+        y: 64px;
+        width: 280px;
+        height: parent.height - 64px;
+        Rectangle { x: parent.width - 1px; width: 1px; background: Sig.line; }
+        Text { x: 16px; y: 14px; text: "ADD AN INSTRUMENT"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+        Flickable {
+            x: 0;
+            y: 40px;
+            width: parent.width - 1px;
+            height: parent.height - 40px;
+            content-height: instruments.length * 44px + 8px;
+            for t[i] in instruments: Rectangle {
+                x: 8px;
+                y: i * 44px;
+                width: parent.width - 16px;
+                height: 40px;
+                background: add-ta.pressed ? Sig.line : (add-ta.has-hover ? Sig.well : transparent);
+                Text { x: 8px; width: parent.width - 60px; height: parent.height; text: t.title; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                Text { x: parent.width - 44px; width: 36px; height: parent.height; text: "+"; color: add-ta.has-hover ? Sig.white : Sig.idle; font-family: Sig.cond; font-size: 18px; vertical-alignment: center; horizontal-alignment: right; }
+                add-ta := TouchArea { mouse-cursor: pointer; clicked => { root.add-alone(t.id, t.release); } }
+            }
+        }
+    }
+
+    // TRACKS: one column per instrument, its clips, then its channel.
+    if tracks.length == 0: VerticalLayout {
+        x: 296px;
+        y: 96px;
+        width: 900px;
+        height: 120px;
+        spacing: 10px;
+        Text { text: "NO INSTRUMENTS YET"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 26px; }
+        Text { text: "Pick one on the left. Each instrument gets a column with eight clips and its channel."; color: Sig.label; font-family: Sig.cond; font-size: 16px; }
+    }
+    Flickable {
+        x: 288px;
+        y: 64px;
+        width: parent.width - 288px - 156px;
+        height: 712px;
+        content-width: max(self.width, tracks.length * 156px + 8px);
+        for r[i] in tracks: Rectangle {
+            x: 8px + i * 156px;
+            y: 0;
+            width: 150px;
+            height: parent.height;
+            background: r.source == sel-id ? r.hue.with-alpha(0.06) : transparent;
+            // The header: click to show this track's controls and play it on the pads.
+            Rectangle {
+                y: 8px;
+                height: 54px;
+                background: head-ta.pressed ? Sig.line : transparent;
+                Rectangle { y: 0; height: 4px; background: r.hue; }
+                Text { x: 6px; y: 10px; width: parent.width - 12px; text: r.title; color: r.hue; font-family: Sig.wide; font-weight: 800; font-size: 13px; overflow: elide; }
+                Text { x: 6px; y: 32px; width: parent.width - 30px; text: r.rig + (r.lanes > 0 ? " · " + r.lanes + " WRITTEN" : ""); color: r.lanes > 0 ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+                if r.pads: Rectangle {
+                    x: parent.width - 18px;
+                    y: 34px;
+                    for k in 4: Rectangle { x: mod(k, 2) * 6px; y: floor(k / 2) * 6px; width: 5px; height: 5px; background: Sig.white; }
+                }
+                head-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select(r.source); root.play-pads(r.source); } }
+            }
+            for c[j] in r.clips: ClipCell {
+                x: 0;
+                y: 70px + j * 46px;
+                width: parent.width;
+                height: 42px;
+                c: c;
+                hue: r.hue;
+                n: j + 1;
+                blink: mod(beat, 2) == 0;
+                pressed => { root.clip-pressed(r.source, j, clip-mode); }
+            }
+            Brk { x: 0; y: 444px; width: 72px; height: 36px; label: "WRITE"; hue: Sig.amber; on: r.writing; clicked => { root.write(r.source, !r.writing); } }
+            if r.lanes > 0: Brk { x: 78px; y: 444px; width: 72px; height: 36px; label: "ERASE"; hue: Sig.amber; clicked => { root.clear-write(r.source); } }
+            Brk { x: 0; y: 486px; width: 72px; height: 36px; label: "M"; hue: Sig.red; on: r.mute; clicked => { root.mix(r.source, r.level, !r.mute, r.solo); } }
+            Brk { x: 78px; y: 486px; width: 72px; height: 36px; label: "S"; on: r.solo; clicked => { root.mix(r.source, r.level, r.mute, !r.solo); } }
+            // The channel: meter on the left, level as a column of light.
+            Rectangle {
+                y: 532px;
+                height: 150px;
+                Rectangle { x: 6px; width: 6px; background: Sig.well;
+                    Rectangle { y: parent.height * (1 - min(r.peak, 1)); height: parent.height * min(r.peak, 1); background: r.mute ? Sig.idle : (r.peak > 0.98 ? Sig.red : r.hue); }
+                }
+                Rectangle { x: 20px; width: parent.width - 26px; background: Sig.well;
+                    Rectangle { y: parent.height * (1 - r.level / 1.5); height: parent.height * r.level / 1.5; background: r.hue.with-alpha(r.mute ? 0.1 : 0.3); }
+                }
+                Rectangle { x: 16px; y: parent.height * (1 - r.level / 1.5) - 1px; width: parent.width - 18px; height: 2px; background: Sig.white; }
+                TouchArea {
+                    x: 16px;
+                    mouse-cursor: ns-resize;
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.mix(r.source, 1.5 * clamp(1 - self.mouse-y / self.height, 0, 1), r.mute, r.solo); } }
+                    moved => { if (self.pressed) { root.mix(r.source, 1.5 * clamp(1 - self.mouse-y / self.height, 0, 1), r.mute, r.solo); } }
+                }
+            }
+            Text { y: 688px; width: parent.width; text: round(r.level * 100) + " %"; color: Sig.white; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; }
+        }
+    }
+
+    // SCENES and the master.
+    Rectangle {
+        x: parent.width - 150px;
+        y: 64px;
+        width: 142px;
+        height: 712px;
+        Rectangle { x: -6px; width: 1px; background: Sig.line; }
+        Text { x: 4px; y: 22px; text: "SCENES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+        for j in 8: Brk { x: 0; y: 70px + j * 46px; width: parent.width; height: 42px; label: "SCENE " + (j + 1); clicked => { root.scene(j); } }
+        Brk { x: 0; y: 444px; width: parent.width; height: 78px; label: "STOP ALL"; hue: Sig.red; clicked => { root.scene(-1); } }
+        Rectangle {
+            y: 532px;
+            height: 150px;
+            Rectangle { x: 20px; width: parent.width - 26px; background: Sig.well;
+                Rectangle { y: parent.height * (1 - master-level / 1.5); height: parent.height * master-level / 1.5; background: Sig.white.with-alpha(0.35); }
+            }
+            Rectangle { x: 16px; y: parent.height * (1 - master-level / 1.5) - 1px; width: parent.width - 18px; height: 2px; background: Sig.white; }
+            TouchArea {
+                mouse-cursor: ns-resize;
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.set-master(1.5 * clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+                moved => { if (self.pressed) { root.set-master(1.5 * clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+            }
+        }
+        Text { y: 688px; width: parent.width; text: "MASTER " + round(master-level * 100) + " %"; color: Sig.white; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; }
+    }
+
+    // DETAIL: the selected track's controls and its arpeggiator.
+    Rectangle {
+        x: 280px;
+        y: 776px;
+        width: parent.width - 280px;
+        height: parent.height - 776px;
+        Rectangle { y: 0; height: 1px; background: Sig.line; }
+        if sel-id < 0: Text { x: 16px; y: 24px; text: "Click a track's name to see its controls here."; color: Sig.label; font-family: Sig.cond; font-size: 15px; }
+        if sel-id >= 0: Rectangle {
+            Rectangle { x: 16px; y: 18px; width: 36px; height: 4px; background: sel-hue; }
+            Text { x: 16px; y: 30px; width: 1000px; text: sel-title; color: sel-hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; overflow: elide; }
+            for c[i] in controls: ArcKnob {
+                visible: i < 8;
+                x: 16px + i * 128px;
+                y: 84px;
+                width: 120px;
+                height: 160px;
+                item: c;
+                hue: sel-hue;
+                changed(v) => { root.control(i, v); }
+            }
+        }
+        if sel-id >= 0 && sel-sound: Rectangle {
+            x: parent.width - 560px;
+            width: 548px;
+            Rectangle { x: -12px; y: 16px; width: 1px; height: parent.height - 32px; background: Sig.line; }
+            Text { x: 0; y: 18px; text: "ARPEGGIATOR"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            Brk { x: 0; y: 42px; width: 80px; height: 40px; label: "ARP"; sub: arp.on ? "ON" : "OFF"; hue: rgb(198, 255, 26); on: arp.on; clicked => { root.arp-set(sel-id, { on: !arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+            Brk { x: 88px; y: 42px; width: 80px; height: 40px; label: "HOLD"; on: arp.hold; clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: !arp.hold }); } }
+            HorizontalLayout {
+                x: 184px;
+                y: 40px;
+                height: 44px;
+                for n[k] in ["1/4", "1/8", "1/16", "1/32"]: WordTab { label: n; on: arp.rate == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: k, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+            }
+            HorizontalLayout {
+                x: 0;
+                y: 104px;
+                height: 44px;
+                for n[k] in ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"]: WordTab { label: n; on: arp.mode == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: k, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+            }
+            Text { x: 0; y: 170px; text: "OCTAVES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            HorizontalLayout {
+                x: 0;
+                y: 186px;
+                height: 44px;
+                for n in [1, 2, 3]: WordTab { label: n; on: arp.octaves == n; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: n, gate: arp.gate, hold: arp.hold }); } }
+            }
+            Text { x: 184px; y: 170px; text: "GATE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+            HorizontalLayout {
+                x: 184px;
+                y: 186px;
+                height: 44px;
+                for g in [25, 50, 75, 100]: WordTab { label: g + "%"; on: round(arp.gate * 100) == g; hue: rgb(198, 255, 26); clicked => { root.arp-set(sel-id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: g / 100, hold: arp.hold }); } }
+            }
+        }
+        for s in [status]: Text { x: 16px; y: parent.height - 26px; width: parent.width - 32px; text: s; color: Sig.label; font-family: Sig.cond; font-size: 12px; overflow: elide; }
+    }
+}
 }

@@ -33,6 +33,10 @@ struct Args {
     input: Option<String>,
     /// Start with a generated session of this many apps.
     session: Option<usize>,
+    /// The studio on a monitor: "1080p" or "4k".
+    studio: Option<String>,
+    /// Only the studio window, no 7 inch screen.
+    studio_only: bool,
 }
 
 fn parse() -> Result<Args, String> {
@@ -45,6 +49,8 @@ fn parse() -> Result<Args, String> {
         no_audio: !cfg!(feature = "hardware"),
         input: None,
         session: None,
+        studio: None,
+        studio_only: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -67,6 +73,14 @@ fn parse() -> Result<Args, String> {
                 args.input = Some(value);
             }
             "--no-audio" => args.no_audio = true,
+            "--studio" | "--studio-only" => {
+                args.studio_only = arg == "--studio-only";
+                let value = it.next().ok_or("--studio needs 1080p or 4k")?;
+                if !matches!(value.to_ascii_lowercase().as_str(), "1080p" | "4k") {
+                    return Err("--studio needs 1080p or 4k".into());
+                }
+                args.studio = Some(value);
+            }
             "--session" => {
                 let n = it.next().ok_or("--session needs a number of apps")?;
                 args.session = Some(n.parse().map_err(|_| "--session needs a number of apps")?);
@@ -79,7 +93,7 @@ fn parse() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--input 1|1-2|off] [--session N] [--screen-only] [--headless [--seconds N]]\n\
+                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--input 1|1-2|off] [--session N] [--screen-only] [--studio|--studio-only 1080p|4k] [--headless [--seconds N]]\n\
                      Default Rack: rove_analog, rove_fm_keys. Store: {}",
                     catalog::default_store().display()
                 );
@@ -211,6 +225,8 @@ fn run() -> Result<(), String> {
             switches,
             settings,
             store: args.store.clone(),
+            studio: args.studio.as_deref().and_then(ui_run::Output::parse),
+            studio_only: args.studio_only,
         })
     }
     #[cfg(not(feature = "ui"))]

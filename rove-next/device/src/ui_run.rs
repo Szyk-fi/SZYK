@@ -118,6 +118,9 @@ macro_rules! sync {
     }};
 }
 
+mod big;
+pub use big::Output;
+
 fn int(id: Id) -> i32 {
     i32::try_from(id).unwrap_or(i32::MAX)
 }
@@ -1121,6 +1124,10 @@ pub struct Setup {
     pub switches: footswitch::Shared,
     pub settings: Settings,
     pub store: PathBuf,
+    /// The studio on a monitor, at 1080p or 4K.
+    pub studio: Option<Output>,
+    /// Show only the studio window, not the 7 inch screen.
+    pub studio_only: bool,
 }
 
 const DEFAULT_DEVICE: &str = "System default";
@@ -1223,6 +1230,8 @@ pub fn run(setup: Setup) -> Result<(), String> {
         switches,
         settings,
         store,
+        studio,
+        studio_only,
     } = setup;
     let window = ShellWindow::new().map_err(|e| e.to_string())?;
     window.set_show_pads(show_pads);
@@ -1692,8 +1701,13 @@ pub fn run(setup: Setup) -> Result<(), String> {
         });
     }
 
+    let big = match studio {
+        Some(output) => Some(big::open(&worker, output)?),
+        None => None,
+    };
     let timer = slint::Timer::default();
     {
+        let big = big.as_ref().map(|b| b.as_weak());
         let (w, weak, prefs) = (Rc::clone(&worker), window.as_weak(), Rc::clone(&prefs));
         let last = RefCell::new(Snapshot::default());
         timer.start(
@@ -1703,6 +1717,12 @@ pub fn run(setup: Setup) -> Result<(), String> {
                 let snap = w.snapshot();
                 let Some(win) = weak.upgrade() else { return };
                 if *last.borrow() != snap {
+                    if let (Some(b), Some(output)) =
+                        (big.as_ref().and_then(|b| b.upgrade()), studio)
+                    {
+                        big::hold_scale(&b, output);
+                        big::apply(&b, &snap);
+                    }
                     apply(&win, &snap, &device.borrow());
                     *last.borrow_mut() = snap;
                 }
@@ -1712,8 +1732,13 @@ pub fn run(setup: Setup) -> Result<(), String> {
             },
         );
     }
-    window.run().map_err(|e| e.to_string())?;
+    if studio_only && big.is_some() {
+        slint::run_event_loop().map_err(|e| e.to_string())?;
+    } else {
+        window.run().map_err(|e| e.to_string())?;
+    }
     drop(timer);
+    drop(big);
     worker.send(Command::AllNotesOff);
     Ok(())
 }
