@@ -9,6 +9,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "adaa_rectifier",
         "adaa_soft_clip",
         "adsr",
+        "afterimage",
         "allpass_diffuser",
         "bead_grains",
         "bowed_string",

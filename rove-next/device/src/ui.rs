@@ -116,6 +116,20 @@ export component ShellWindow inherits Window {
     in property <[ControlItem]> controls;
     in property <[ActionItem]> actions;
     in property <string> status;
+    in property <bool> effect-open;
+    in property <int> effect-scene;
+    in property <int> effect-variant;
+    in property <string> effect-status;
+    in property <int> effect-slot;
+    in property <bool> effect-occupied;
+    in property <bool> effect-copied;
+    in property <int> effect-expression;
+    in property <int> effect-channel;
+    in property <bool> effect-clock;
+    in property <string> effect-input;
+    in property <[string]> effect-pads: ["Braid", "Shuffle", "Pitch Tide", "Mist", "Orbit", "Cascade", "Scatter", "Cutaway", "Steps", "Lattice", "Refraction", "Variation", "Record", "Play", "Overdub", "Stop"];
+    in property <[string]> expressions: ["Activity", "Shape", "Filter", "Mix", "Repeats", "Space", "Loop level"];
+    callback effect-command(string, int);
     in-out property <int> screen: 1;   // 0 home, 1 app, 2 mixer, 3 settings
     in-out property <bool> menu-open;
     in-out property <int> octave: 0;
@@ -226,11 +240,31 @@ export component ShellWindow inherits Window {
                                 }
                             }
                         }
-                        if app-open && actions.length > 0: HorizontalLayout {
+                        if app-open && !effect-open && actions.length > 0: HorizontalLayout {
                             spacing: 8px;
                             height: 56px;
                             for a in actions: Button { label: a.title; clicked => { root.action(a.id); } }
                             Rectangle { horizontal-stretch: 1; }
+                        }
+                        if effect-open: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button { label: "Tap"; clicked => { root.effect-command("tap", 0); } }
+                                Button { label: "Hold"; clicked => { root.action("hold_on"); } }
+                                Button { label: "Release"; clicked => { root.action("hold_off"); } }
+                                Button { label: "Undo"; clicked => { root.action("loop_5"); } }
+                                Button { label: "Erase"; clicked => { root.action("loop_6"); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button { label: "‹"; clicked => { root.effect-command("select", Math.mod(effect-slot + 15, 16)); } }
+                                Button { label: "Slot " + (effect-slot + 1) + (effect-occupied ? " ●" : " ○"); clicked => { root.effect-command("recall", 0); } }
+                                Button { label: "›"; clicked => { root.effect-command("select", Math.mod(effect-slot + 1, 16)); } }
+                                Button { label: "Copy"; active: effect-copied; clicked => { root.effect-command("copy", 0); } }
+                                Button { label: "Save"; clicked => { root.effect-command("save", 0); } }
+                                Button { label: "Transfer"; clicked => { root.effect-command("transfer", 0); } }
+                            }
                         }
                         Rectangle { vertical-stretch: 1; }
                     }
@@ -238,7 +272,26 @@ export component ShellWindow inherits Window {
                     VerticalLayout {
                         horizontal-stretch: 2;
                         spacing: 10px;
-                        HorizontalLayout {
+                        if effect-open: Rectangle {
+                            height: 66px;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: #9d5bff;
+                            background: #100914;
+                            VerticalLayout {
+                                padding: 8px;
+                                Text { text: effect-pads[effect-scene] + "  /  " + (effect-variant + 1); color: #f158d1; font-size: 22px; }
+                                Text { text: effect-status; color: #7fffd7; font-size: 16px; }
+                            }
+                        }
+                        if effect-open: Button { label: "Send: " + effect-input; clicked => { root.effect-command("input", 0); } }
+                        if effect-open: HorizontalLayout {
+                            spacing: 4px;
+                            Button { label: effect-clock ? "EXT" : "INT"; active: effect-clock; clicked => { root.effect-command("clock", effect-clock ? 0 : 1); } }
+                            Button { label: "CH " + (effect-channel + 1); clicked => { root.effect-command("channel", Math.mod(effect-channel + 1, 16)); } }
+                            Button { label: expressions[effect-expression]; clicked => { root.effect-command("expression", Math.mod(effect-expression + 1, 7)); } }
+                        }
+                        if !effect-open: HorizontalLayout {
                             spacing: 8px;
                             height: 56px;
                             Button { label: "Oct -"; clicked => { root.all-off(); octave = max(-3, octave - 1); } }
@@ -251,8 +304,8 @@ export component ShellWindow inherits Window {
                             for col in 4: Pad {
                                 property <int> index: (3 - row) * 4 + col;
                                 horizontal-stretch: 1;
-                                label: root.note-name(base-note + octave * 12 + index);
-                                root-note: Math.mod(index, 12) == 0;
+                                label: effect-open ? effect-pads[index] : root.note-name(base-note + octave * 12 + index);
+                                root-note: effect-open ? index == effect-scene : Math.mod(index, 12) == 0;
                                 down => { root.pad-down(index); }
                                 up => { root.pad-up(index); }
                             }

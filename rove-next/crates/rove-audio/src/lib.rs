@@ -1,4 +1,5 @@
 //! Bounded stereo processing chain and prepared sample-domain graph.
+pub mod afterimage;
 pub mod analysis;
 pub mod braids_instrument;
 pub mod capture;

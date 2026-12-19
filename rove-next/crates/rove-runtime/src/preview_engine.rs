@@ -2,8 +2,8 @@
 use crate::registry::{Registry, RegistryError, State};
 use rove_audio::output::OutputProtection;
 use rove_sdk::{
-    midi::NoteEvent, percussion::Strike, signal::SignalProcessor, AudioConfig, PrepareError,
-    Processor,
+    midi::NoteEvent, percussion::Strike, signal::SignalProcessor, AudioConfig, PhraseAudio,
+    PhraseState, PrepareError, Processor,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -78,6 +78,29 @@ impl Engine {
         } else {
             Err(Error::Rejected)
         }
+    }
+
+    pub(crate) fn phrase_status(&self) -> Option<(PhraseState, usize)> {
+        match self {
+            Self::Audio { processor, .. } => processor.phrase_status(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn export_phrase(&self) -> Option<PhraseAudio> {
+        match self {
+            Self::Audio { processor, .. } => processor.export_phrase(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn import_phrase(&mut self, audio: &PhraseAudio) -> Result<(), Error> {
+        if let Self::Audio { processor, .. } = self {
+            if processor.import_phrase(audio) {
+                return Ok(());
+            }
+        }
+        Err(Error::Rejected)
     }
 
     pub(crate) fn supports_modulation(&self, id: u32) -> bool {

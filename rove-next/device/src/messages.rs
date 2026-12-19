@@ -1,5 +1,6 @@
 //! Messages between the UI, the render worker and the device callback.
 use rove_runtime::app_host::Id;
+pub use rove_runtime::afterimage_control::{AfterimageCommand, AfterimageView};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 
 #[derive(Clone, Debug)]
@@ -28,6 +29,11 @@ pub enum Command {
         key: u8,
     },
     AllNotesOff,
+    MidiCc { channel: u8, number: u8, value: u8, time_us: u64 },
+    MidiProgram { channel: u8, program: u8 },
+    MidiRealtime { status: u8, time_us: u64 },
+    EffectPad { index: u8, pressed: bool },
+    Afterimage(AfterimageCommand),
     Strip {
         id: Id,
         level: f32,
@@ -75,6 +81,7 @@ pub struct AppView {
     pub banks: usize,
     pub controls: Vec<ControlSlot>,
     pub actions: Vec<(String, String)>,
+    pub afterimage: Option<AfterimageView>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
