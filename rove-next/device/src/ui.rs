@@ -20,12 +20,13 @@ export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
 export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom: image, overview: image }
 export struct RingItem { status: string, arc: string }
-export struct ModuleItem { id: int, app: string, shape: string, hue: color, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
+export struct ModuleItem { id: int, solo: bool, rig: int, app: string, shape: string, hue: color, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
 export struct CardItem { id: int, title: string, kind: string, selected: bool, shape: string, peak: float }
-export struct LaneItem { title: string, hue: color, tail: int, level: float, mute: bool, peak: float, cards: [CardItem], mods: [CardItem] }
+export struct RigItem { id: int, name: string, patch: bool, single: bool, count: int, titles: string, mute: bool, solo: bool, peak: float, hue: color, first: int }
 export struct ChainItem { cards: [CardItem], tail: int }
+export struct RowItem { cards: [ModuleItem], mods: bool }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
 export struct FootItem { label: string, bound: string, learning: bool }
@@ -953,159 +954,122 @@ component LightBar inherits Rectangle {
     }
 }
 
-// The global strip: where you are, how many apps run, the master level and
-// the engine's health. It is the same on every environment.
-component GlobalStrip inherits Rectangle {
-    in property <int> tab;
-    in property <int> running;
-    in property <float> master;
-    in property <string> health;
-    callback go(int);
-    callback master-changed(float);
-    height: 48px;
-    background: Sig.black;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 12px;
-        spacing: 2px;
-        alignment: start;
-        WordTab { label: "STAGE"; on: tab == 7; clicked => { root.go(7); } }
-        WordTab { label: "SESSION"; on: tab == 8; clicked => { root.go(8); } }
-        WordTab { label: "ROUTING"; on: tab == 1; clicked => { root.go(1); } }
-        WordTab { label: "SYSTEM"; on: tab == 5; clicked => { root.go(5); } }
-        Rectangle { horizontal-stretch: 1; }
-        Text { text: running + " APPS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
-        Rectangle { width: 14px; }
-        for h in [health]: Text { width: 150px; text: h; color: Sig.label; font-family: Sig.cond; font-size: 12px; vertical-alignment: center; overflow: elide; }
-        Text { text: "OUT"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
-        Rectangle {
-            width: 120px;
-            Rectangle { x: 8px; y: parent.height / 2 - 2px; width: parent.width - 16px; height: 4px; background: Sig.well; }
-            Rectangle { x: 8px; y: parent.height / 2 - 2px; width: (parent.width - 16px) * master; height: 4px; background: Sig.white.with-alpha(0.6); }
-            Rectangle { x: 8px + (parent.width - 16px) * master - 1px; y: parent.height / 2 - 9px; width: 2px; height: 18px; background: Sig.white; }
-            TouchArea {
-                mouse-cursor: ew-resize;
-                pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.master-changed(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1)); } }
-                moved => { if (self.pressed) { root.master-changed(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1)); } }
-            }
-        }
-    }
+// Mute and solo, on every app and rig: there for performing.
+component MuteSolo inherits HorizontalLayout {
+    in property <bool> mute;
+    in property <bool> solo;
+    callback mute-clicked;
+    callback solo-clicked;
+    spacing: 6px;
+    width: 94px;
+    height: 44px;
+    Brk { width: 44px; label: "M"; hue: Sig.red; on: mute; clicked => { root.mute-clicked(); } }
+    Brk { width: 44px; label: "S"; hue: Sig.white; on: solo; clicked => { root.solo-clicked(); } }
 }
 
-// A running app in the wings: still live, still playable, one tap from the
-// stage. Its four first macros are real controls.
-component WingCard inherits Rectangle {
-    in property <ModuleItem> m;
-    callback stage;
-    callback set(int, float);
-    height: 116px;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
-    KindShape { x: 0; y: 12px; kind: m.shape; hue: m.hue; filled: m.peak > 0.01; }
-    Text { x: 28px; y: 8px; width: parent.width - 120px; height: 24px; text: m.title; color: m.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; vertical-alignment: center; overflow: elide; }
-    if m.pads: Text { x: parent.width - 132px; y: 8px; height: 24px; text: "PADS"; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
-    if m.mute: Text { x: parent.width - 92px; y: 8px; height: 24px; text: "MUTED"; color: Sig.red; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
-    Rectangle { x: parent.width - 48px; y: 18px; width: 48px; height: 3px; background: Sig.well; }
-    Rectangle { x: parent.width - 48px; y: 18px; width: 48px * min(m.peak, 1); height: 3px; background: m.peak > 0.98 ? Sig.red : m.hue; }
-    TouchArea { y: 0; height: 44px; mouse-cursor: pointer; clicked => { root.stage(); } }
-    Rectangle {
-        y: 44px;
-        height: 44px;
-        for c[i] in m.macros: LightBar {
-            visible: i < 4;
-            x: i * (parent.width + 10px) / 4;
-            width: (parent.width - 30px) / 4;
-            item: c;
-            hue: m.hue;
-            changed(v) => { root.set(i, v); }
-        }
-    }
-    Signal { y: 92px; height: 18px; width: parent.width; item: m; background: Sig.black; }
+// Where you are: HOME > RIG > APP, each step tappable.
+component Crumbs inherits HorizontalLayout {
+    in property <string> rig;
+    in property <string> app;
+    in property <color> hue: Sig.white;
+    callback home;
+    callback rig-clicked;
+    alignment: start;
+    spacing: 0;
+    WordTab { label: "HOME"; on: rig == "" && app == ""; clicked => { root.home(); } }
+    if rig != "": Text { text: "›"; color: Sig.idle; font-size: 16px; vertical-alignment: center; }
+    if rig != "": WordTab { label: rig; on: app == ""; hue: hue; clicked => { root.rig-clicked(); } }
+    if app != "": Text { text: "›"; color: Sig.idle; font-size: 16px; vertical-alignment: center; }
+    if app != "": WordTab { label: app; on: true; hue: hue; }
 }
 
-// One lane of the session: a chain read left to right, its head is its
-// mixer strip (level of what you hear, mute), its modulators sit at the
-// end. Tap an app to open it in place; the other lanes stay live.
-component LaneRow inherits Rectangle {
-    in property <LaneItem> lane;
-    in property <bool> open;
-    in property <ModuleItem> sel;
-    callback tap(int);
-    callback close;
-    callback full;
-    callback level(float);
+// A rig on Home: its name in its colour, what is in it, OPEN, M and S.
+component RigBlock inherits Rectangle {
+    in property <RigItem> rig;
+    callback open;
     callback mute;
+    callback solo;
+    background: rig.hue.with-alpha(0.08);
+    border-width: 1.5px;
+    border-color: rig.hue;
+    Text { x: 16px; y: 12px; width: parent.width - 48px; text: rig.name; color: rig.hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; overflow: elide; }
+    Text { x: 16px; y: 44px; text: rig.single ? "ONE APP" : (rig.count + (rig.count == 1 ? " APP" : " APPS") + (rig.patch ? " · PATCH" : "")); color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+    for t in [rig.titles]: Text { x: 16px; y: 66px; width: parent.width - 48px; height: parent.height - 130px; text: t; color: Sig.white.with-alpha(0.85); font-family: Sig.cond; font-weight: 600; font-size: 13px; wrap: word-wrap; overflow: elide; }
+    Rectangle { x: parent.width - 20px; y: 16px; width: 5px; height: parent.height - 84px; background: Sig.well; }
+    Rectangle { x: parent.width - 20px; y: 16px + (parent.height - 84px) * (1 - min(rig.peak, 1)); width: 5px; height: (parent.height - 84px) * min(rig.peak, 1); background: rig.mute ? Sig.idle : rig.hue; }
+    Brk { x: 16px; y: parent.height - 56px; width: parent.width - 32px - 100px; height: 44px; label: "OPEN"; hue: rig.hue; clicked => { root.open(); } }
+    MuteSolo { x: parent.width - 110px; y: parent.height - 56px; mute: rig.mute; solo: rig.solo; mute-clicked => { root.mute(); } solo-clicked => { root.solo(); } }
+}
+
+// An app inside a rig: its own colour and live face, three controls, and
+// one explicit OPEN; tapping the card itself never swaps anything.
+component AppCard inherits Rectangle {
+    in property <ModuleItem> m;
+    callback open;
     callback set(int, float);
-    height: open ? 300px : 76px;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
-    // Head: the strip.
-    Text { x: 16px; y: 6px; width: 80px; height: 18px; text: lane.title; color: lane.hue; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; overflow: elide; }
-    Brk { x: 16px; y: 26px; width: 44px; height: 44px; label: "M"; hue: Sig.red; on: lane.mute; clicked => { root.mute(); } }
+    callback mute;
+    callback solo;
+    width: 220px;
+    height: 220px;
+    border-width: 1px;
+    border-color: m.hue.with-alpha(0.45);
+    KindShape { x: 12px; y: 12px; kind: m.shape; hue: m.hue; filled: m.peak > 0.01; }
+    Text { x: 40px; y: 10px; width: parent.width - 56px; height: 24px; text: m.title; color: m.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; vertical-alignment: center; overflow: elide; }
+    Signal { x: 12px; y: 42px; width: parent.width - 24px; height: 56px; item: m; background: Sig.black; }
+    for c[i] in m.macros: LightBar {
+        visible: i < 3;
+        x: 12px + i * (parent.width - 24px + 8px) / 3;
+        y: 104px;
+        width: (parent.width - 24px - 16px) / 3;
+        item: c;
+        hue: m.hue;
+        changed(v) => { root.set(i, v); }
+    }
+    Brk { x: 12px; y: parent.height - 56px; width: parent.width - 24px - 100px; height: 44px; label: "OPEN"; hue: m.hue; clicked => { root.open(); } }
+    MuteSolo { x: parent.width - 106px; y: parent.height - 56px; mute: m.mute; solo: m.solo; mute-clicked => { root.mute(); } solo-clicked => { root.solo(); } }
+}
+
+// A control on an app's own screen: a ring of the app's light.
+component ArcKnob inherits Rectangle {
+    in property <ControlItem> item;
+    in property <color> hue;
+    callback changed(float);
+    min-width: 88px;
+    min-height: 120px;
+    property <length> d: min(self.width, self.height - 40px);
+    property <float> v: clamp(item.normalized, 0.001, 0.999);
     Rectangle {
-        x: 70px;
-        y: 28px;
-        width: 24px;
-        height: 42px;
-        Rectangle { x: 9px; width: 6px; background: Sig.well; }
-        Rectangle { x: 9px; width: 6px; y: parent.height * (1 - min(lane.peak, 1)); height: parent.height * min(lane.peak, 1); background: lane.mute ? Sig.idle : lane.hue; }
-        Rectangle { y: parent.height * (1 - lane.level) - 1px; height: 2px; background: Sig.white; }
-        TouchArea {
-            mouse-cursor: ns-resize;
-            pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
-            moved => { if (self.pressed) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
-        }
-    }
-    // The chain.
-    property <length> cw: min(170px, (root.width - 112px - 150px) / max(lane.cards.length, 1));
-    for c[i] in lane.cards: Rectangle {
-        x: 112px + i * cw;
-        y: 8px;
-        width: cw - 12px;
-        height: 60px;
-        background: c.selected && open ? lane.hue.with-alpha(0.14) : transparent;
-        KindShape { x: 6px; y: 8px; kind: c.shape; hue: lane.hue; filled: c.peak > 0.01; }
-        Text { x: 32px; y: 6px; width: parent.width - 36px; height: 24px; text: c.title; color: c.selected && open ? Sig.white : Sig.white.with-alpha(0.85); font-family: Sig.cond; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
-        Rectangle { x: 6px; y: 40px; width: parent.width - 12px; height: 3px; background: Sig.well; }
-        Rectangle { x: 6px; y: 40px; width: (parent.width - 12px) * min(c.peak, 1); height: 3px; background: lane.hue; }
-        if i + 1 < lane.cards.length: Rectangle { x: parent.width; y: 17px; width: 12px; height: 2px; background: lane.hue.with-alpha(0.7); }
-        TouchArea { mouse-cursor: pointer; clicked => { root.tap(c.id); } }
-    }
-    for c[i] in lane.mods: Rectangle {
-        x: parent.width - 150px;
-        y: 4px;
-        width: 140px;
-        height: 44px;
-        visible: i < 1;
-        KindShape { x: 0; y: 12px; kind: "modulator"; hue: Sig.amber; filled: c.peak > 0.01; }
-        Text { x: 26px; width: parent.width - 26px; height: parent.height; text: c.title; color: Sig.amber; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; overflow: elide; }
-        TouchArea { mouse-cursor: pointer; clicked => { root.tap(c.id); } }
-    }
-    if lane.mods.length > 1: Text { x: parent.width - 124px; y: 48px; text: "+" + (lane.mods.length - 1) + " MORE MOD"; color: Sig.amber.with-alpha(0.7); font-family: Sig.cond; font-size: 12px; }
-    if open: Rectangle {
-        x: 112px;
-        y: 76px;
-        width: parent.width - 128px;
-        height: 216px;
-        Text { x: 0; y: 0; height: 28px; text: sel.title; color: lane.hue; font-family: Sig.wide; font-weight: 800; font-size: 18px; vertical-alignment: center; }
-        Signal { x: 0; y: 36px; width: 300px; height: 120px; item: sel; big: true; background: Sig.black; }
-        HorizontalLayout {
-            x: 0;
-            y: 166px;
-            width: 300px;
-            height: 48px;
-            spacing: 8px;
-            alignment: start;
-            Brk { width: 90px; label: "FULL"; clicked => { root.full(); } }
-            Brk { width: 90px; label: "CLOSE"; hue: Sig.label; clicked => { root.close(); } }
-        }
-        HorizontalLayout {
-            x: 320px;
-            y: 0;
-            width: parent.width - 320px;
+        x: (parent.width - d) / 2;
+        y: 0;
+        width: d;
+        height: d;
+        Path {
+            width: parent.width;
             height: parent.height;
-            spacing: 6px;
-            for c[i] in sel.macros: LightCol { item: c; hue: lane.hue; changed(v) => { root.set(i, v); } }
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: Sig.well;
+            stroke-width: 7px;
+            MoveTo { x: 50 + 42 * cos(135deg); y: 50 + 42 * sin(135deg); }
+            ArcTo { x: 50 + 42 * cos(45deg); y: 50 + 42 * sin(45deg); radius-x: 42; radius-y: 42; large-arc: true; sweep: true; }
         }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: item.modulated ? Sig.amber : hue;
+            stroke-width: 7px;
+            MoveTo { x: 50 + 42 * cos(135deg); y: 50 + 42 * sin(135deg); }
+            ArcTo { x: 50 + 42 * cos(135deg + 270deg * v); y: 50 + 42 * sin(135deg + 270deg * v); radius-x: 42; radius-y: 42; large-arc: v > 0.6667; sweep: true; }
+        }
+        Text { width: parent.width; height: parent.height; text: item.value; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    }
+    Text { y: d + 6px; width: parent.width; text: item.label; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; horizontal-alignment: center; overflow: elide; }
+    TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.changed(clamp(1 - self.mouse-y / d, 0, 1)); } }
+        moved => { if (self.pressed) { root.changed(clamp(1 - self.mouse-y / d, 0, 1)); } }
     }
 }
 
@@ -1181,11 +1145,21 @@ export component ShellWindow inherits Window {
     in property <string> status;
     in-out property <int> screen: 7;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj, 7 stage, 8 session
     // Stage and Session
-    in property <[LaneItem]> lanes;
+    in property <[RigItem]> rigs;
+    in property <[RowItem]> rows;
+    in property <RigItem> cur-rig;
+    in property <bool> in-rig;
     in property <float> master-level: 1;
-    in-out property <int> wing: 0;      // 0 the running apps, 1 the library
-    in-out property <int> open-lane: -1;
+    in-out property <int> home-pane: 0;   // 0 rigs, 1 browse every app
+    in-out property <bool> making-rig;
+    in-out property <string> rig-name;
     callback set-master(float);
+    callback new-rig(string, bool);
+    callback enter-rig(int);
+    callback edit-rig(int, string, int);
+    callback remove-rig(int);
+    callback mix-rig(int, bool, bool);
+    callback add-alone(string, int);
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -1202,7 +1176,7 @@ export component ShellWindow inherits Window {
     callback unlink-mod(int, string);
     callback depth(int, string, float);
     callback pads(int, bool);
-    callback mix(int, float, bool);
+    callback mix(int, float, bool, bool);
     callback macro(int, int, float);
     callback save-set(string);
     callback load-set(string);
@@ -1270,10 +1244,15 @@ export component ShellWindow inherits Window {
             root.select(m.id);
         }
     }
-    function go(t: int) {
-        if (t == 1) { view-mode = 0; }
-        open-lane = -1;
-        screen = t;
+    function go-home() {
+        root.enter-rig(-1);
+        screen = 7;
+    }
+    function open-rig(r: RigItem) {
+        root.enter-rig(r.id);
+        if (r.single && r.first >= 0) { root.select(r.first); screen = 2; }
+        else if (r.patch) { view-mode = 0; screen = 1; }
+        else { screen = 8; }
     }
     function open-full() {
         if (sel.app == "dj") { root.open-dj(); screen = 6; }
@@ -1293,7 +1272,8 @@ export component ShellWindow inherits Window {
                 else if (picker-mode != 0) { picker-mode = 0; }
                 else if (saving) { saving = false; }
                 else if (link-from >= 0) { link-from = -1; }
-                else if (screen == 2) { screen = 7; }
+                else if (screen == 2 && in-rig && !cur-rig.single) { open-rig(cur-rig); }
+                else if (screen == 8 || screen == 1 || screen == 2) { go-home(); }
                 else { screen = 7; }
                 return accept;
             }
@@ -1315,8 +1295,8 @@ export component ShellWindow inherits Window {
             VerticalLayout {
                 // Header
                 Rectangle {
-                    height: screen >= 7 ? 0px : 56px;
-                    visible: screen < 7;
+                    height: screen >= 7 || screen == 2 ? 0px : 56px;
+                    visible: screen < 7 && screen != 2;
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 10px;
@@ -1328,9 +1308,11 @@ export component ShellWindow inherits Window {
                         Rectangle {
                             width: 70px;
                             Text { text: "ROVE"; color: Theme.text; font-size: 19px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; height: parent.height; }
-                            TouchArea { mouse-cursor: pointer; clicked => { screen = 7; } }
+                            TouchArea { mouse-cursor: pointer; clicked => { go-home(); } }
                         }
-                        Button { label: "Stage"; clicked => { screen = 7; } }
+                        Button { label: "‹ Home"; clicked => { go-home(); } }
+                        if screen == 1 && in-rig: Button { label: cur-rig.name; width: 140px; active: true; }
+                        if screen == 1 && in-rig: Button { label: "Chain view"; clicked => { root.edit-rig(cur-rig.id, "", 0); screen = 8; } }
                         Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
                         if screen == 3 || pedal-items.length > 0: Button { label: "Pedals"; active: screen == 3; clicked => { screen = 3; } }
                         if screen == 4 || loops.length > 0: Button { label: "Busker"; active: screen == 4; clicked => { root.open-busker(); screen = 4; } }
@@ -1349,155 +1331,245 @@ export component ShellWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
 
-                    // STAGE: one app performs; every other running app stays
-                    // live in the wings, one tap from the stage.
+                    // HOME: every rig, and a place to browse every app.
                     if screen == 7: Rectangle {
                         background: Sig.black;
-                        GlobalStrip { y: 0; tab: 7; running: modules.length; master: master-level; health: status; go(t) => { go(t); } master-changed(v) => { root.set-master(v); } }
                         Rectangle {
-                            x: 0;
-                            y: 48px;
-                            width: 628px;
-                            height: parent.height - 48px;
-                            if !has-sel: VerticalLayout {
-                                alignment: center;
-                                padding: 40px;
-                                spacing: 16px;
-                                Text { text: "NOTHING ON STAGE"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
-                                Text { text: "Add an app from the Library. Every app you add keeps running when you move on."; color: Sig.label; font-size: 14px; wrap: word-wrap; }
-                                HorizontalLayout { alignment: start; Brk { width: 140px; height: 48px; label: "LIBRARY"; clicked => { wing = 1; root.filter(); } } }
+                            y: 0;
+                            height: 48px;
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 12px;
+                                spacing: 4px;
+                                alignment: start;
+                                WordTab { label: "RIGS"; on: home-pane == 0; clicked => { home-pane = 0; } }
+                                WordTab { label: "ALL APPS"; on: home-pane == 1; clicked => { home-pane = 1; root.filter(); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: rigs.length + " RIGS · " + modules.length + " APPS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                                Rectangle { width: 10px; }
+                                for h in [status]: Text { width: 150px; text: h; color: Sig.label; font-family: Sig.cond; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                WordTab { label: "SYSTEM"; clicked => { screen = 5; } }
                             }
-                            if has-sel: Rectangle {
-                                KindShape { x: 16px; y: 14px; width: 28px; height: 28px; kind: sel.shape; hue: sel.hue; filled: true; }
-                                Text { x: 56px; y: 8px; height: 36px; width: 290px; text: sel.title; color: sel.hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; vertical-alignment: center; overflow: elide; }
-                                Text { x: 56px; y: 44px; width: 290px; text: sel.about; color: Sig.label; font-size: 12px; overflow: elide; }
-                                HorizontalLayout {
-                                    x: 352px;
-                                    y: 8px;
-                                    width: 260px;
-                                    height: 48px;
-                                    spacing: 8px;
-                                    alignment: end;
-                                    Brk { width: 78px; label: "PADS"; hue: sel.hue; on: sel.pads; clicked => { root.pads(sel.id, !sel.pads); } }
-                                    Brk { width: 78px; label: "MUTE"; hue: Sig.red; on: sel.mute; clicked => { root.mix(sel.id, sel.level, !sel.mute); } }
-                                    Brk { width: 78px; label: "FULL"; clicked => { open-full(); } }
-                                }
-                                Signal { x: 16px; y: 72px; width: 596px; height: 150px; item: sel; big: true; background: Sig.black; }
-                                Rectangle { x: 16px; y: 234px; width: 596px; height: 1px; background: Sig.line; }
-                                HorizontalLayout {
+                        }
+                        if home-pane == 0: Flickable {
+                            y: 48px;
+                            height: parent.height - 48px;
+                            content-height: ceil((rigs.length + 1) / 3) * 222px + 24px;
+                            for r[i] in rigs: RigBlock {
+                                x: 16px + mod(i, 3) * 312px;
+                                y: 12px + floor(i / 3) * 222px;
+                                width: 300px;
+                                height: 210px;
+                                rig: r;
+                                open => { open-rig(r); }
+                                mute => { root.mix-rig(r.id, !r.mute, r.solo); }
+                                solo => { root.mix-rig(r.id, r.mute, !r.solo); }
+                            }
+                            Brk {
+                                x: 16px + mod(rigs.length, 3) * 312px;
+                                y: 12px + floor(rigs.length / 3) * 222px;
+                                width: 300px;
+                                height: 210px;
+                                label: "+ NEW RIG";
+                                sub: "chain or patch";
+                                hue: Sig.label;
+                                size: 16px;
+                                clicked => { rig-name = ""; making-rig = true; }
+                            }
+                        }
+                        if home-pane == 1: Rectangle {
+                            y: 48px;
+                            height: parent.height - 48px;
+                            Field { x: 16px; y: 10px; width: 360px; placeholder: "Search " + app-count + " apps"; text <=> root.search; edited(t) => { root.filter(); } }
+                            HorizontalLayout {
+                                x: 392px;
+                                y: 10px;
+                                height: 44px;
+                                alignment: start;
+                                WordTab { label: "ALL"; on: shelf-kind == 0; clicked => { shelf-kind = 0; root.filter(); } }
+                                WordTab { label: "SOUNDS"; on: shelf-kind == 1; clicked => { shelf-kind = 1; root.filter(); } }
+                                WordTab { label: "EFFECTS"; on: shelf-kind == 2; clicked => { shelf-kind = 2; root.filter(); } }
+                                WordTab { label: "MODULATORS"; on: shelf-kind == 3; clicked => { shelf-kind = 3; root.filter(); } }
+                            }
+                            Flickable {
+                                y: 64px;
+                                height: parent.height - 64px;
+                                content-height: apps.length * 64px;
+                                for a[i] in apps: Rectangle {
                                     x: 16px;
-                                    y: 244px;
-                                    width: 596px;
-                                    height: parent.height - 252px;
-                                    spacing: 8px;
-                                    for c[i] in sel.macros: LightCol { item: c; hue: sel.hue; changed(v) => { root.macro(sel.id, i, v); } }
-                                    LightCol {
-                                        item: { label: "LEVEL", value: round(sel.level * 100) + " %", normalized: sel.level, live: 0, modulated: false, lo: 0, hi: 0 };
-                                        hue: Sig.white;
-                                        changed(v) => { root.mix(sel.id, v, sel.mute); }
-                                    }
+                                    y: i * 64px;
+                                    width: parent.width - 32px;
+                                    height: 64px;
+                                    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+                                    KindShape { x: 0; y: 22px; kind: a.kind == "synth" ? "sound" : a.kind; hue: Sig.white; }
+                                    Text { x: 32px; y: 10px; width: 300px; text: a.title; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
+                                    Text { x: 32px; y: 34px; width: 300px; text: a.category; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+                                    Text { x: 350px; y: 10px; width: parent.width - 350px - 230px; height: 44px; text: a.about; color: Sig.label; font-size: 12px; wrap: word-wrap; overflow: elide; }
+                                    Brk { x: parent.width - 216px; y: 10px; width: 100px; height: 44px; label: "OPEN"; sub: "on its own"; clicked => { root.add-alone(a.id, a.release); screen = 2; } }
+                                    Brk { x: parent.width - 108px; y: 10px; width: 108px; height: 44px; label: "+ RIG"; sub: "a new rig"; hue: Sig.label; clicked => { root.new-rig(a.title, false); root.add(a.id, a.release); screen = 8; } }
                                 }
                             }
                         }
-                        Rectangle { x: 634px; y: 56px; width: 1px; height: parent.height - 64px; background: Sig.line; }
+                        if making-rig: Rectangle {
+                            background: Sig.black;
+                            TouchArea { }
+                            Text { x: 40px; y: 40px; text: "NEW RIG"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 28px; }
+                            Field { x: 40px; y: 96px; width: 420px; placeholder: "Name it (or leave it, it can change)"; text <=> root.rig-name; }
+                            Brk {
+                                x: 40px;
+                                y: 170px;
+                                width: 420px;
+                                height: 160px;
+                                label: "CHAIN";
+                                sub: "apps in a row: the sound flows left to right";
+                                size: 22px;
+                                clicked => { root.new-rig(rig-name, false); making-rig = false; screen = 8; }
+                            }
+                            Brk {
+                                x: 490px;
+                                y: 170px;
+                                width: 420px;
+                                height: 160px;
+                                label: "PATCH";
+                                sub: "modular: cable anything to anything";
+                                hue: Sig.amber;
+                                size: 22px;
+                                clicked => { root.new-rig(rig-name, true); making-rig = false; view-mode = 0; screen = 1; }
+                            }
+                            Brk { x: 40px; y: 360px; width: 140px; height: 48px; label: "CANCEL"; hue: Sig.label; clicked => { making-rig = false; } }
+                            Text { x: 200px; y: 372px; text: "A rig can switch between chain and patch any time."; color: Sig.label; font-size: 13px; }
+                        }
+                    }
+
+                    // A RIG: its apps in signal order, each with OPEN, M and S.
+                    if screen == 8: Rectangle {
+                        background: Sig.black;
                         Rectangle {
-                            x: 644px;
-                            y: 48px;
-                            width: 304px;
-                            height: parent.height - 48px;
+                            y: 0;
+                            height: 48px;
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
                             HorizontalLayout {
-                                y: 0;
-                                height: 44px;
-                                alignment: start;
-                                WordTab { label: "WINGS"; on: wing == 0; clicked => { wing = 0; } }
-                                WordTab { label: "LIBRARY"; on: wing == 1; clicked => { wing = 1; root.filter(); } }
+                                padding-left: 6px;
+                                padding-right: 12px;
+                                spacing: 6px;
+                                padding-top: 2px; padding-bottom: 2px;
+                                Crumbs { rig: cur-rig.name; hue: cur-rig.hue; home => { go-home(); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                WordTab { label: "CHAIN"; on: true; hue: cur-rig.hue; }
+                                WordTab { label: "PATCH"; clicked => { root.edit-rig(cur-rig.id, "", 1); view-mode = 0; screen = 1; } }
+                                Brk { width: 92px; label: "+ ADD"; hue: cur-rig.hue; clicked => { open-picker(1, -1); } }
+                                MuteSolo { mute: cur-rig.mute; solo: cur-rig.solo; mute-clicked => { root.mix-rig(cur-rig.id, !cur-rig.mute, cur-rig.solo); } solo-clicked => { root.mix-rig(cur-rig.id, cur-rig.mute, !cur-rig.solo); } }
                             }
-                            if wing == 0 && modules.length <= (has-sel ? 1 : 0): Text {
-                                y: 60px;
+                        }
+                        if rows.length == 0: VerticalLayout {
+                            y: 48px;
+                            height: parent.height - 48px;
+                            alignment: center;
+                            padding: 40px;
+                            spacing: 14px;
+                            Text { text: "AN EMPTY RIG"; color: cur-rig.hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
+                            Text { text: "Add a sound, then the effects it goes through. Every app keeps running when you leave."; color: Sig.label; font-size: 14px; wrap: word-wrap; }
+                            HorizontalLayout { alignment: start; Brk { width: 160px; height: 48px; label: "+ ADD AN APP"; hue: cur-rig.hue; clicked => { open-picker(1, -1); } } }
+                        }
+                        Flickable {
+                            y: 56px;
+                            height: parent.height - 56px;
+                            content-height: rows.length * 236px + 8px;
+                            for row[ri] in rows: Flickable {
+                                x: 0;
+                                y: ri * 236px;
                                 width: parent.width;
-                                text: "Apps you add wait here, still playing. Tap one to bring it on stage.";
-                                color: Sig.label;
-                                font-size: 13px;
-                                wrap: word-wrap;
-                            }
-                            if wing == 0: Flickable {
-                                y: 48px;
-                                height: parent.height - 48px;
-                                content-height: max(self.height, (modules.length - (has-sel ? 1 : 0)) * 116px);
-                                VerticalLayout {
-                                    width: parent.width;
-                                    alignment: start;
-                                    for m in modules: WingCard {
-                                        visible: !m.selected;
-                                        height: m.selected ? 0px : 116px;
-                                        m: m;
-                                        stage => { root.select(m.id); }
-                                        set(i, v) => { root.macro(m.id, i, v); }
+                                height: 228px;
+                                content-width: row.cards.length * 252px + 32px;
+                                for c[k] in row.cards: Rectangle {
+                                    x: 16px + k * 252px;
+                                    y: 4px;
+                                    width: 252px;
+                                    height: 220px;
+                                    AppCard {
+                                        x: 0;
+                                        y: 0;
+                                        m: c;
+                                        open => { root.select(c.id); screen = 2; }
+                                        set(i, v) => { root.macro(c.id, i, v); }
+                                        mute => { root.mix(c.id, c.level, !c.mute, c.solo); }
+                                        solo => { root.mix(c.id, c.level, c.mute, !c.solo); }
                                     }
-                                }
-                            }
-                            if wing == 1: Rectangle {
-                                y: 48px;
-                                height: parent.height - 48px;
-                                Field { y: 0; width: parent.width; placeholder: "Search " + app-count + " apps"; text <=> root.search; edited(t) => { root.filter(); } }
-                                HorizontalLayout {
-                                    y: 48px;
-                                    height: 44px;
-                                    alignment: start;
-                                    WordTab { label: "ALL"; on: shelf-kind == 0; clicked => { shelf-kind = 0; root.filter(); } }
-                                    WordTab { label: "SOUND"; on: shelf-kind == 1; clicked => { shelf-kind = 1; root.filter(); } }
-                                    WordTab { label: "EFFECT"; on: shelf-kind == 2; clicked => { shelf-kind = 2; root.filter(); } }
-                                    WordTab { label: "MOD"; on: shelf-kind == 3; clicked => { shelf-kind = 3; root.filter(); } }
-                                }
-                                Flickable {
-                                    y: 96px;
-                                    height: parent.height - 96px;
-                                    content-height: apps.length * 56px;
-                                    for a[i] in apps: Rectangle {
-                                        y: i * 56px;
-                                        height: 56px;
-                                        width: parent.width;
-                                        Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
-                                        KindShape { x: 0; y: 18px; kind: a.kind == "synth" ? "sound" : a.kind; hue: Sig.white; }
-                                        Text { x: 30px; y: 8px; width: parent.width - 86px; text: a.title; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 13px; overflow: elide; }
-                                        Text { x: 30px; y: 30px; width: parent.width - 86px; text: a.category; color: Sig.label; font-size: 12px; overflow: elide; }
-                                        Brk { x: parent.width - 48px; y: 6px; width: 44px; height: 44px; label: "+"; size: 18px; clicked => { root.add(a.id, a.release); wing = 0; } }
-                                    }
+                                    if k + 1 < row.cards.length && !row.mods: Rectangle { x: 224px; y: 68px; width: 24px; height: 2px; background: c.hue.with-alpha(0.7); }
                                 }
                             }
                         }
                     }
 
-                    // SESSION: every running app as lanes; the heads are the
-                    // mixer, an app opens in place and the rest stay live.
-                    if screen == 8: Rectangle {
+                    // AN APP: its own colour, its own live picture, its controls as
+                    // rings of its light, in the shared frame (path on top, M and S).
+                    if screen == 2: Rectangle {
                         background: Sig.black;
-                        GlobalStrip { y: 0; tab: 8; running: modules.length; master: master-level; health: status; go(t) => { go(t); } master-changed(v) => { root.set-master(v); } }
-                        if lanes.length == 0: Text {
-                            x: 40px;
-                            y: 120px;
-                            text: "No apps running. Add one from the Library on the Stage.";
-                            color: Sig.label;
-                            font-size: 14px;
-                        }
-                        Flickable {
-                            y: 48px;
-                            height: parent.height - 48px;
-                            content-height: max(self.height, lanes.length * 76px + (open-lane >= 0 ? 224px : 0px));
-                            VerticalLayout {
-                                width: parent.width;
-                                alignment: start;
-                                for l[li] in lanes: LaneRow {
-                                    lane: l;
-                                    open: open-lane == li && has-sel;
-                                    sel: sel;
-                                    tap(id) => { root.select(id); open-lane = li; }
-                                    close => { open-lane = -1; }
-                                    full => { open-full(); }
-                                    level(v) => { root.mix(l.tail, v, l.mute); }
-                                    mute => { root.mix(l.tail, l.level, !l.mute); }
-                                    set(i, v) => { root.macro(sel.id, i, v); }
+                        if !app-open || !has-sel: Text { x: 40px; y: 80px; text: "Open an app from a rig or from All apps."; color: Sig.label; font-size: 16px; }
+                        if app-open && has-sel: Rectangle {
+                            Rectangle {
+                                x: -200px;
+                                y: -100px;
+                                width: 900px;
+                                height: 700px;
+                                background: @radial-gradient(circle, sel.hue.with-alpha(0.13) 0%, transparent 60%);
+                            }
+                            HorizontalLayout {
+                                y: 0;
+                                height: 48px;
+                                padding-left: 6px;
+                                padding-right: 12px;
+                                spacing: 6px;
+                                padding-top: 2px; padding-bottom: 2px;
+                                Crumbs { rig: in-rig && !cur-rig.single ? cur-rig.name : ""; app: app-title; hue: sel.hue; home => { go-home(); } rig-clicked => { open-rig(cur-rig); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                if banks > 1: Brk { width: 100px; label: "BANK " + (bank + 1) + "/" + banks; hue: sel.hue; clicked => { root.bank-selected(Math.mod(bank + 1, banks)); } }
+                                Brk { width: 70px; label: "PADS"; hue: sel.hue; on: sel.pads; clicked => { root.pads(sel.id, !sel.pads); } }
+                                MuteSolo { mute: sel.mute; solo: sel.solo; mute-clicked => { root.mix(sel.id, sel.level, !sel.mute, sel.solo); } solo-clicked => { root.mix(sel.id, sel.level, sel.mute, !sel.solo); } }
+                            }
+                            Text { x: 16px; y: 52px; width: 520px; text: app-title; color: sel.hue; font-family: Sig.wide; font-weight: 800; font-size: 38px; overflow: elide; }
+                            Text { x: 18px; y: 100px; width: 400px; text: sel.about; color: Sig.label; font-size: 12px; overflow: elide; }
+                            HorizontalLayout {
+                                x: 540px;
+                                y: 52px;
+                                width: 410px;
+                                height: 44px;
+                                alignment: end;
+                                for p[i] in pages: WordTab { label: p; on: i == page; hue: sel.hue; clicked => { root.page-selected(i); } }
+                            }
+                            Signal { x: 16px; y: 126px; width: 400px; height: 220px; item: sel; big: true; background: transparent; }
+                            for c[i] in controls: ArcKnob {
+                                visible: i < 8;
+                                x: 440px + mod(i, 4) * 128px;
+                                y: 116px + floor(i / 4) * 168px;
+                                width: 120px;
+                                height: 150px;
+                                item: c;
+                                hue: sel.hue;
+                                changed(v) => { root.control(i, v); }
+                            }
+                            HorizontalLayout {
+                                x: 16px;
+                                y: 360px;
+                                width: 400px;
+                                height: 120px;
+                                LightCol {
+                                    max-width: 60px;
+                                    item: { label: "LEVEL", value: round(sel.level * 100) + " %", normalized: sel.level / 1.5, live: 0, modulated: false, lo: 0, hi: 0 };
+                                    hue: sel.hue;
+                                    changed(v) => { root.mix(sel.id, v * 1.5, sel.mute, sel.solo); }
                                 }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                            HorizontalLayout {
+                                x: 440px;
+                                y: 470px;
+                                width: 500px;
+                                height: 48px;
+                                spacing: 8px;
+                                alignment: start;
+                                for a in actions: Brk { label: a.title; hue: sel.hue; clicked => { root.action(a.id); } }
                             }
                         }
                     }
@@ -1871,8 +1943,8 @@ export component ShellWindow inherits Window {
                                     }
                                     if sel.kind != "modulator": HorizontalLayout {
                                         spacing: 6px;
-                                        Fader { horizontal-stretch: 1; value: sel.level; label: "Level"; changed(v) => { root.mix(sel.id, v, sel.mute); } }
-                                        Button { label: "Mute"; active: sel.mute; clicked => { root.mix(sel.id, sel.level, !sel.mute); } }
+                                        Fader { horizontal-stretch: 1; value: sel.level; label: "Level"; changed(v) => { root.mix(sel.id, v, sel.mute, sel.solo); } }
+                                        Button { label: "Mute"; active: sel.mute; clicked => { root.mix(sel.id, sel.level, !sel.mute, sel.solo); } }
                                     }
                                     Text { text: "CABLES"; color: Theme.dim; font-size: 12px; letter-spacing: 1px; }
                                     if sel-cables.length == 0: Text { text: "None yet. Tap Cable, then tap another app."; color: Theme.dim; font-size: 12px; wrap: word-wrap; }
@@ -2193,32 +2265,6 @@ export component ShellWindow inherits Window {
                     }
 
                     // APP: one app's full controls.
-                    if screen == 2: VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
-                        if !app-open: Text { text: "Open an app from Home or the set."; color: Theme.dim; font-size: 18px; }
-                        if app-open: HorizontalLayout {
-                            spacing: 6px;
-                            height: Theme.touch;
-                            Button { label: "‹ Set"; clicked => { screen = 1; } }
-                            for p[i] in pages: Button { label: p; active: i == page; clicked => { root.page-selected(i); } }
-                            Rectangle { horizontal-stretch: 1; }
-                            if banks > 1: Button { label: "Bank " + (bank + 1) + "/" + banks; clicked => { root.bank-selected(Math.mod(bank + 1, banks)); } }
-                        }
-                        if app-open: GridLayout {
-                            spacing: 10px;
-                            Row { for c[i] in [0, 1, 2, 3]: Rectangle { if i < controls.length: Encoder { item: controls[i]; changed(v) => { root.control(i, v); } } } }
-                            Row { for c[i] in [4, 5, 6, 7]: Rectangle { if i + 4 < controls.length: Encoder { item: controls[i + 4]; changed(v) => { root.control(i + 4, v); } } } }
-                        }
-                        if app-open && actions.length > 0: HorizontalLayout {
-                            spacing: 6px;
-                            height: Theme.touch;
-                            for a in actions: Button { label: a.title; clicked => { root.action(a.id); } }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
                     // Picker: groups on the left, one row per app on the right.
                     if picker-mode != 0: Rectangle {
                         background: Theme.bg;

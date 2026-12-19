@@ -1,7 +1,7 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LaneItem,
-    LoopItem, ModuleItem, PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LoopItem,
+    ModuleItem, PadItem, PedalItem, RigItem, RingItem, RowItem, ScopeItem, ShellWindow, TargetItem,
     TileItem,
 };
 use rove_device::busker::LoopAction;
@@ -44,10 +44,10 @@ impl Merge for ScopeItem {}
 impl Merge for RingItem {}
 impl Merge for DeckItem {}
 impl Merge for CardItem {}
-impl Merge for LaneItem {
+impl Merge for RigItem {}
+impl Merge for RowItem {
     fn merge(&mut self, old: &Self) {
         self.cards = keep(&old.cards, &self.cards);
-        self.mods = keep(&old.mods, &self.mods);
     }
 }
 impl Merge for FootItem {}
@@ -357,21 +357,96 @@ fn rgb((r, g, b): (u8, u8, u8)) -> Color {
     Color::from_rgb_u8(r, g, b)
 }
 
-/// An app takes its lane's colour; a modulator is amber; an app in no lane
-/// is white.
-fn hues(s: &Snapshot) -> impl Fn(Id) -> Color + '_ {
-    move |id| {
-        if s.modules
-            .iter()
-            .any(|m| m.id == id && m.kind == "modulator")
-        {
-            return rgb(AMBER);
-        }
-        s.chains
-            .iter()
-            .position(|c| c.contains(&id))
-            .map_or(rgb(LANE_HUES[5]), |i| rgb(LANE_HUES[i % LANE_HUES.len()]))
+/// Every app has its own colour, the same wherever it shows, picked from
+/// its cartridge id so a Drums is always the same red on every device; a
+/// modulator is amber, the one colour that always means "moves something".
+const APP_HUES: [(u8, u8, u8); 10] = [
+    (255, 106, 26),
+    (44, 229, 255),
+    (255, 61, 168),
+    (198, 255, 26),
+    (147, 116, 255),
+    (255, 214, 10),
+    (0, 255, 163),
+    (255, 77, 77),
+    (77, 148, 255),
+    (255, 140, 210),
+];
+
+fn app_hue(m: &ModuleView) -> Color {
+    if m.kind == "modulator" {
+        return rgb(AMBER);
     }
+    // FNV-1a: stable across runs and platforms, unlike the std hasher.
+    let h = m.app.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    rgb(APP_HUES[h as usize % APP_HUES.len()])
+}
+
+fn rig_hue(index: usize) -> Color {
+    rgb(LANE_HUES[index % LANE_HUES.len()])
+}
+
+/// Home's rig blocks: name, the first few apps, mute/solo and level.
+fn rigs(s: &Snapshot) -> Vec<RigItem> {
+    s.rigs
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let names: Vec<&str> = r
+                .apps
+                .iter()
+                .filter_map(|id| s.modules.iter().find(|m| m.id == *id))
+                .map(|m| m.title.as_str())
+                .collect();
+            let mut titles = names.iter().take(3).copied().collect::<Vec<_>>().join("\n");
+            if names.len() > 3 {
+                titles.push_str(&format!("\n+{} MORE", names.len() - 3));
+            }
+            RigItem {
+                id: i32::try_from(r.id).unwrap_or(-1),
+                name: r.name.to_uppercase().into(),
+                patch: r.patch,
+                single: r.single,
+                count: i32::try_from(r.apps.len()).unwrap_or(0),
+                titles: titles.into(),
+                mute: r.mute,
+                solo: r.solo,
+                peak: r.peak,
+                hue: rig_hue(i),
+                first: r.apps.first().map_or(-1, |id| int(*id)),
+            }
+        })
+        .collect()
+}
+
+/// The open rig's chain view: one row per chain (sound first, then what it
+/// goes through), then a row of its modulators.
+fn rows(s: &Snapshot, rig: u32, tinted: &dyn Fn(&ModuleView) -> ModuleItem) -> Vec<RowItem> {
+    let find = |id: &Id| s.modules.iter().find(|m| m.id == *id && m.rig == rig);
+    let mut out: Vec<RowItem> = s
+        .chains
+        .iter()
+        .filter(|c| c.first().and_then(find).is_some())
+        .map(|chain| RowItem {
+            cards: model(chain.iter().filter_map(find).map(tinted).collect()),
+            mods: false,
+        })
+        .collect();
+    let mods: Vec<ModuleItem> = s
+        .modules
+        .iter()
+        .filter(|m| m.rig == rig && m.kind == "modulator")
+        .map(tinted)
+        .collect();
+    if !mods.is_empty() {
+        out.push(RowItem {
+            cards: model(mods),
+            mods: true,
+        });
+    }
+    out
 }
 
 fn card(m: &ModuleView) -> CardItem {
@@ -390,62 +465,6 @@ fn card(m: &ModuleView) -> CardItem {
     }
 }
 
-/// The session as lanes: one per chain, headed by what you hear (its tail),
-/// with the modulators that drive any app in it. Modulators that drive
-/// nothing yet get a lane of their own at the end.
-fn lanes(s: &Snapshot) -> Vec<LaneItem> {
-    let find = |id: &Id| s.modules.iter().find(|m| m.id == *id);
-    let drives = |m: &ModuleView, chain: &[Id]| {
-        s.cables
-            .iter()
-            .any(|c| c.kind == "mod" && c.from == m.id && chain.contains(&c.to))
-    };
-    let mut out: Vec<LaneItem> = s
-        .chains
-        .iter()
-        .enumerate()
-        .filter_map(|(i, chain)| {
-            let tail = find(chain.last()?)?;
-            let head = find(chain.first()?)?;
-            Some(LaneItem {
-                title: head.title.to_uppercase().into(),
-                hue: rgb(LANE_HUES[i % LANE_HUES.len()]),
-                tail: int(tail.id),
-                level: tail.level,
-                mute: tail.mute,
-                peak: tail.peak,
-                cards: model(chain.iter().filter_map(find).map(card).collect()),
-                mods: model(
-                    s.modules
-                        .iter()
-                        .filter(|m| m.kind == "modulator" && drives(m, chain))
-                        .map(card)
-                        .collect(),
-                ),
-            })
-        })
-        .collect();
-    let free: Vec<CardItem> = s
-        .modules
-        .iter()
-        .filter(|m| m.kind == "modulator" && !s.cables.iter().any(|c| c.from == m.id))
-        .map(card)
-        .collect();
-    if !free.is_empty() {
-        out.push(LaneItem {
-            title: "FREE MODS".into(),
-            hue: rgb(AMBER),
-            tail: -1,
-            level: 0.0,
-            mute: false,
-            peak: 0.0,
-            cards: model(free),
-            mods: model(Vec::new()),
-        });
-    }
-    out
-}
-
 fn module(m: &ModuleView) -> ModuleItem {
     use rove_device::scope::POINTS;
     let levels: (Vec<f32>, Vec<f32>) = m.levels.iter().copied().unzip();
@@ -458,7 +477,9 @@ fn module(m: &ModuleView) -> ModuleItem {
             m.shape.as_str()
         }
         .into(),
-        hue: Color::from_rgb_u8(242, 242, 242),
+        hue: app_hue(m),
+        solo: m.solo,
+        rig: i32::try_from(m.rig).unwrap_or(-1),
         title: m.title.as_str().into(),
         kind: m.kind.as_str().into(),
         about: m.about.as_str().into(),
@@ -830,19 +851,26 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
             .collect(),
     );
     window.set_set_name(s.set_name.as_str().into());
-    let hues = hues(s);
-    let tinted = |m: &ModuleView| {
-        let mut item = module(m);
-        item.hue = hues(m.id);
-        item
-    };
+    let tinted = |m: &ModuleView| module(m);
+    // Inside a rig the patch space and every list show that rig alone.
+    let here = |m: &ModuleView| s.current_rig.is_none_or(|r| m.rig == r);
     sync!(
         window,
         get_modules,
         set_modules,
-        s.modules.iter().map(tinted).collect()
+        s.modules.iter().filter(|m| here(m)).map(tinted).collect()
     );
-    sync!(window, get_lanes, set_lanes, lanes(s));
+    sync!(window, get_rigs, set_rigs, rigs(s));
+    window.set_in_rig(s.current_rig.is_some());
+    if let Some(r) = s.current_rig {
+        let at = s.rigs.iter().position(|x| x.id == r);
+        if let Some(item) = at.and_then(|i| rigs(s).into_iter().nth(i)) {
+            window.set_cur_rig(item);
+        }
+        sync!(window, get_rows, set_rows, rows(s, r, &tinted));
+    } else {
+        sync!(window, get_rows, set_rows, Vec::new());
+    }
     window.set_master_level(s.master);
     let selected = s.modules.iter().find(|m| m.selected);
     let sel_id = selected.map(|m| m.id);
@@ -852,6 +880,10 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
         set_cables,
         s.cables
             .iter()
+            .filter(|c| {
+                let inside = |id: Id| s.modules.iter().any(|m| m.id == id && here(m));
+                inside(c.from) && inside(c.to)
+            })
             .map(|c| cable(c, &s.modules, sel_id))
             .collect(),
     );
@@ -1306,10 +1338,46 @@ pub fn run(setup: Setup) -> Result<(), String> {
     });
     send!(on_pads, |i: i32, on: bool| Command::Pads { id: id(i), on });
     send!(on_set_master, |v: f32| Command::Master(v));
-    send!(on_mix, |i: i32, level: f32, mute: bool| Command::Mix {
-        id: id(i),
-        level,
-        mute
+    send!(on_mix, |i: i32, level: f32, mute: bool, solo: bool| {
+        Command::Mix {
+            id: id(i),
+            level,
+            mute,
+            solo,
+        }
+    });
+    fn rig(r: i32) -> u32 {
+        u32::try_from(r).unwrap_or(u32::MAX)
+    }
+    send!(on_new_rig, |name: SharedString, patch: bool| {
+        Command::NewRig {
+            name: name.to_string(),
+            patch,
+        }
+    });
+    send!(on_enter_rig, |r: i32| Command::EnterRig(
+        u32::try_from(r).ok()
+    ));
+    send!(on_edit_rig, |r: i32, name: SharedString, patch: i32| {
+        Command::EditRig {
+            rig: rig(r),
+            name: (!name.is_empty()).then(|| name.to_string()),
+            patch: (patch >= 0).then_some(patch == 1),
+        }
+    });
+    send!(on_remove_rig, |r: i32| Command::RemoveRig(rig(r)));
+    send!(on_mix_rig, |r: i32, mute: bool, solo: bool| {
+        Command::MixRig {
+            rig: rig(r),
+            mute,
+            solo,
+        }
+    });
+    send!(on_add_alone, |app: SharedString, r: i32| {
+        Command::AddAlone {
+            id: app.to_string(),
+            release: release(r),
+        }
     });
     send!(on_macro, |i: i32, n: i32, value: f32| Command::Macro {
         id: id(i),

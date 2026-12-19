@@ -94,6 +94,31 @@ pub fn shape(
     }
 }
 
+/// The set's rigs with what the shell shows about each.
+pub fn rigs(space: &Space, modules: &[ModuleView]) -> Vec<crate::messages::RigView> {
+    space
+        .rigs()
+        .iter()
+        .map(|r| {
+            let apps: Vec<&ModuleView> = modules.iter().filter(|m| m.rig == r.id).collect();
+            crate::messages::RigView {
+                id: r.id,
+                name: r.name.clone(),
+                patch: r.patch,
+                single: r.single,
+                apps: apps.iter().map(|m| m.id).collect(),
+                mute: !apps.is_empty() && apps.iter().all(|m| m.mute),
+                solo: !apps.is_empty() && apps.iter().all(|m| m.solo),
+                peak: apps
+                    .iter()
+                    .filter(|m| !m.mute)
+                    .map(|m| m.peak)
+                    .fold(0.0, f32::max),
+            }
+        })
+        .collect()
+}
+
 pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
     space
         .modules()
@@ -113,6 +138,8 @@ pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
                 title: title(host, m.id),
                 kind: space::kind(host, m.id).map_or("sound", |k| k.key()).into(),
                 shape: String::new(),
+                rig: m.rig,
+                solo: m.solo,
                 about: app.as_deref().map(about::describe).unwrap_or("").into(),
                 x: m.x,
                 y: m.y,

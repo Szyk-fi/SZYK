@@ -88,6 +88,30 @@ pub enum Command {
         id: Id,
         level: f32,
         mute: bool,
+        solo: bool,
+    },
+    /// A new rig, entered at once: chains, or a patch space when `patch`.
+    NewRig {
+        name: String,
+        patch: bool,
+    },
+    /// Go into a rig (None: back to Home).
+    EnterRig(Option<u32>),
+    EditRig {
+        rig: u32,
+        name: Option<String>,
+        patch: Option<bool>,
+    },
+    RemoveRig(u32),
+    MixRig {
+        rig: u32,
+        mute: bool,
+        solo: bool,
+    },
+    /// Open an app on its own, from the app browser: a rig of one.
+    AddAlone {
+        id: String,
+        release: u32,
     },
     /// One of an app's four quick controls, normalized 0..1.
     Macro {
@@ -150,6 +174,20 @@ pub enum Command {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct RigView {
+    pub id: u32,
+    pub name: String,
+    pub patch: bool,
+    pub single: bool,
+    /// Its apps, in the order they were added.
+    pub apps: Vec<Id>,
+    /// Every app in it muted / soloed.
+    pub mute: bool,
+    pub solo: bool,
+    pub peak: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tile {
     pub id: String,
     pub release: u32,
@@ -167,6 +205,9 @@ pub struct Tile {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModuleView {
     pub id: Id,
+    /// Its rig, and whether it is soloed.
+    pub rig: u32,
+    pub solo: bool,
     /// The installed app's id, for its catalog entry (group, colour).
     pub app: String,
     pub title: String,
@@ -342,6 +383,10 @@ pub struct Snapshot {
     pub dj: Option<Id>,
     pub decks: Vec<DeckView>,
     pub dj_pads: Option<DjPads>,
+    /// Every rig of the set, in the order they were made, and the one the
+    /// person is in (None on Home).
+    pub rigs: Vec<RigView>,
+    pub current_rig: Option<u32>,
     pub crossfader: f32,
     pub library: Vec<(String, std::path::PathBuf)>,
     pub music_dir: String,

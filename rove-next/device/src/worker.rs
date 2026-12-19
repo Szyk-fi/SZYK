@@ -395,7 +395,33 @@ impl Worker {
                 }
                 self.space.set_pads(id, on)?;
             }
-            Command::Mix { id, level, mute } => self.space.mix(host, id, level, mute)?,
+            Command::Mix {
+                id,
+                level,
+                mute,
+                solo,
+            } => self.space.mix(host, id, level, mute, solo)?,
+            Command::NewRig { name, patch } => {
+                self.space.new_rig(&name, patch, false);
+            }
+            Command::EnterRig(rig) => {
+                self.space.enter_rig(rig)?;
+                self.show_selected();
+            }
+            Command::EditRig { rig, name, patch } => {
+                self.space.edit_rig(rig, name.as_deref(), patch)?;
+            }
+            Command::RemoveRig(rig) => {
+                self.space.remove_rig(host, rig)?;
+                self.release_held(None);
+                self.show_selected();
+            }
+            Command::MixRig { rig, mute, solo } => self.space.mix_rig(host, rig, mute, solo)?,
+            Command::AddAlone { id, release } => {
+                self.space.enter_rig(None)?;
+                self.space.add(host, r, store, &id, release)?;
+                self.show_selected();
+            }
             Command::Macro { id, index, value } => {
                 let control = crate::view::macros(host, id)
                     .get(index)
@@ -605,6 +631,8 @@ impl Worker {
         for m in &mut self.snapshot.modules {
             m.shape = crate::view::shape(&self.host, &self.registry, m.id, &m.kind);
         }
+        self.snapshot.rigs = crate::view::rigs(&self.space, &self.snapshot.modules);
+        self.snapshot.current_rig = self.space.current_rig();
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);

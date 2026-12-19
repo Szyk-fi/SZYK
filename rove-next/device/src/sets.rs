@@ -14,7 +14,7 @@
 //! Module lines are `index app release x y pads level mute`; cables name
 //! modules by index; a mod cable may end with the modulator's output (the
 //! first output when it is left out). Settings are normalized control values.
-use crate::space::{Module, Space};
+use crate::space::{Module, Rig, Space};
 use rove_runtime::{
     app_host::{Host, Id},
     cartridge_store::Store,
@@ -39,6 +39,7 @@ pub struct SetFile {
     pub inputs: Vec<usize>,
     /// Pedals switched off.
     pub bypassed: Vec<usize>,
+    pub rigs: Vec<Rig>,
 }
 
 /// Where sets live: beside the cartridge store (`.../store` keeps its sets
@@ -80,6 +81,7 @@ pub fn capture(space: &Space, host: &Host, name: &str) -> SetFile {
     let mut file = SetFile {
         name: name.to_string(),
         modules: space.modules().to_vec(),
+        rigs: space.rigs().to_vec(),
         ..SetFile::default()
     };
     for (i, m) in space.modules().iter().enumerate() {
@@ -119,16 +121,27 @@ pub fn capture(space: &Space, host: &Host, name: &str) -> SetFile {
 
 pub fn encode(file: &SetFile) -> String {
     let mut out = format!("{MAGIC}\nname {}\n", file.name.replace('\n', " "));
+    for r in &file.rigs {
+        out += &format!(
+            "rig {} {} {} {}\n",
+            r.id,
+            u8::from(r.patch),
+            u8::from(r.single),
+            r.name.replace('\n', " ")
+        );
+    }
     for (i, m) in file.modules.iter().enumerate() {
         out += &format!(
-            "module {i} {} {} {:.0} {:.0} {} {:.3} {}\n",
+            "module {i} {} {} {:.0} {:.0} {} {:.3} {} {} {}\n",
             m.app,
             m.release,
             m.x,
             m.y,
             u8::from(m.pads),
             m.level,
-            u8::from(m.mute)
+            u8::from(m.mute),
+            u8::from(m.solo),
+            m.rig
         );
     }
     for (i, key, v) in &file.values {
@@ -170,7 +183,8 @@ pub fn decode(text: &str) -> Result<SetFile, String> {
         };
         match f.first().copied() {
             Some("name") => file.name = line.get(5..).unwrap_or("").trim().to_string(),
-            Some("module") if f.len() == 9 => file.modules.push(Module {
+            // Sets saved before rigs have 9 fields: their apps share one rig.
+            Some("module") if f.len() == 9 || f.len() == 11 => file.modules.push(Module {
                 id: 0,
                 app: f[2].to_string(),
                 release: f[3].parse().map_err(|_| bad(line))?,
@@ -179,7 +193,22 @@ pub fn decode(text: &str) -> Result<SetFile, String> {
                 pads: f[6] == "1",
                 level: num(7)?,
                 mute: f[8] == "1",
+                solo: f.get(9) == Some(&"1"),
+                rig: if f.len() == 11 {
+                    f[10].parse().map_err(|_| bad(line))?
+                } else {
+                    0
+                },
             }),
+            Some("rig") if f.len() >= 5 => {
+                let name = f[4..].join(" ");
+                file.rigs.push(Rig {
+                    id: f[1].parse().map_err(|_| bad(line))?,
+                    patch: f[2] == "1",
+                    single: f[3] == "1",
+                    name,
+                });
+            }
             Some("value") if f.len() == 4 => file.values.push((idx(1)?, f[2].to_string(), num(3)?)),
             Some("audio") if f.len() == 3 => file.audio.push((idx(1)?, idx(2)?)),
             Some("mod") if f.len() == 5 || f.len() == 6 => file.mods.push((
@@ -240,6 +269,26 @@ pub fn load(
 ) -> Result<Option<String>, String> {
     let file = read(&path(store_dir, name))?;
     space.clear(host);
+    // A set saved before rigs: all its apps in one rig named after the set.
+    let rigs = if file.rigs.is_empty() {
+        vec![Rig {
+            id: 0,
+            name: if file.name.is_empty() {
+                "Rig 1".into()
+            } else {
+                file.name.clone()
+            },
+            patch: false,
+            single: false,
+        }]
+    } else {
+        file.rigs.clone()
+    };
+    let first = rigs[0].id;
+    space.set_rigs(rigs);
+    // Launch into a rig that exists, so no app makes a rig of its own;
+    // `restore` then puts each app back in its saved rig.
+    space.enter_rig(Some(first))?;
     let mut ids: Vec<Option<Id>> = Vec::with_capacity(file.modules.len());
     let mut missing = Vec::new();
     for m in &file.modules {
@@ -287,5 +336,6 @@ pub fn load(
             let _ = host.bypass(id, true);
         }
     }
+    space.enter_rig(None)?;
     Ok((!missing.is_empty()).then(|| format!("not installed: {}", missing.join(", "))))
 }

@@ -59,12 +59,32 @@ pub struct Module {
     pub pads: bool,
     pub level: f32,
     pub mute: bool,
+    /// Heard alone with the other soloed apps while any app is soloed.
+    pub solo: bool,
+    /// The rig it belongs to.
+    pub rig: u32,
+}
+
+/// A rig: a named group of apps that belong together (a drum kit and its
+/// bus, a guitar rig, a synth and its effects). A set holds any number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rig {
+    pub id: u32,
+    pub name: String,
+    /// Shown as a patch space (cables, modular) instead of chains.
+    pub patch: bool,
+    /// Made by opening one app on its own from the app browser: the path
+    /// skips the rig and goes straight to the app.
+    pub single: bool,
 }
 
 #[derive(Default)]
 pub struct Space {
     modules: Vec<Module>,
     selected: Option<Id>,
+    rigs: Vec<Rig>,
+    /// The rig the person is in: new apps go there.
+    current: Option<u32>,
 }
 
 pub fn kind(host: &Host, id: Id) -> Option<Kind> {
@@ -109,6 +129,129 @@ fn err(what: &str, e: impl std::fmt::Debug) -> String {
 impl Space {
     pub fn modules(&self) -> &[Module] {
         &self.modules
+    }
+
+    pub fn rigs(&self) -> &[Rig] {
+        &self.rigs
+    }
+
+    pub fn current_rig(&self) -> Option<u32> {
+        self.current
+    }
+
+    /// A new, empty rig, entered at once. There is no limit on rigs.
+    pub fn new_rig(&mut self, name: &str, patch: bool, single: bool) -> u32 {
+        let id = self.rigs.iter().map(|r| r.id + 1).max().unwrap_or(0);
+        let name = name.trim();
+        let name = if name.is_empty() {
+            format!("Rig {}", id + 1)
+        } else {
+            name.chars().take(32).collect()
+        };
+        self.rigs.push(Rig {
+            id,
+            name,
+            patch,
+            single,
+        });
+        self.current = Some(id);
+        id
+    }
+
+    pub fn enter_rig(&mut self, rig: Option<u32>) -> Result<(), String> {
+        if let Some(r) = rig {
+            self.rig(r)?;
+            if self
+                .selected
+                .and_then(|s| self.module(s).ok())
+                .map(|m| m.rig)
+                != Some(r)
+            {
+                self.selected = self.modules.iter().find(|m| m.rig == r).map(|m| m.id);
+            }
+        }
+        self.current = rig;
+        Ok(())
+    }
+
+    pub fn rig(&self, id: u32) -> Result<&Rig, String> {
+        self.rigs
+            .iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| "no such rig".to_string())
+    }
+
+    pub fn edit_rig(
+        &mut self,
+        id: u32,
+        name: Option<&str>,
+        patch: Option<bool>,
+    ) -> Result<(), String> {
+        let r = self
+            .rigs
+            .iter_mut()
+            .find(|r| r.id == id)
+            .ok_or("no such rig")?;
+        if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
+            r.name = n.chars().take(32).collect();
+            r.single = false;
+        }
+        if let Some(p) = patch {
+            r.patch = p;
+        }
+        Ok(())
+    }
+
+    /// Close a rig and every app in it.
+    pub fn remove_rig(&mut self, host: &mut Host, id: u32) -> Result<(), String> {
+        self.rig(id)?;
+        let ids: Vec<Id> = self
+            .modules
+            .iter()
+            .filter(|m| m.rig == id)
+            .map(|m| m.id)
+            .collect();
+        for m in ids {
+            self.remove(host, m)?;
+        }
+        self.rigs.retain(|r| r.id != id);
+        if self.current == Some(id) {
+            self.current = None;
+        }
+        Ok(())
+    }
+
+    /// Mute or solo every app of a rig at once.
+    pub fn mix_rig(
+        &mut self,
+        host: &mut Host,
+        id: u32,
+        mute: bool,
+        solo: bool,
+    ) -> Result<(), String> {
+        self.rig(id)?;
+        let ids: Vec<(Id, f32)> = self
+            .modules
+            .iter()
+            .filter(|m| m.rig == id)
+            .map(|m| (m.id, m.level))
+            .collect();
+        for (m, level) in ids {
+            self.mix(host, m, level, mute, solo)?;
+        }
+        Ok(())
+    }
+
+    /// Loading a set: its rigs, as saved.
+    pub fn set_rigs(&mut self, rigs: Vec<Rig>) {
+        self.rigs = rigs;
+        self.current = None;
+    }
+
+    pub fn set_rig_of(&mut self, id: Id, rig: u32) -> Result<(), String> {
+        self.rig(rig)?;
+        self.module_mut(id)?.rig = rig;
+        Ok(())
     }
 
     pub fn selected(&self) -> Option<Id> {
@@ -171,6 +314,20 @@ impl Space {
             .launch(registry, store, app, release)
             .map_err(|e| err(&format!("launch {app}"), e))?;
         let kind = kind(host, id).unwrap_or(Kind::Sound);
+        // Every app lives in a rig: the one you are in, else a rig of its own.
+        let rig = match self.current {
+            Some(r) => r,
+            None => {
+                let title = host
+                    .instances()
+                    .find(|i| i.0 == id)
+                    .map(|(_, c, ..)| c.title().to_string())
+                    .unwrap_or_else(|| app.to_string());
+                let r = self.new_rig(&crate::category::display_title(&title), false, true);
+                self.current = None;
+                r
+            }
+        };
         let (x, y) = self.place(kind);
         if kind == Kind::Sound {
             self.modules.iter_mut().for_each(|m| m.pads = false);
@@ -184,6 +341,8 @@ impl Space {
             pads: kind == Kind::Sound,
             level: 1.0,
             mute: false,
+            solo: false,
+            rig,
         });
         self.selected = Some(id);
         self.sync_monitors(host);
@@ -195,6 +354,14 @@ impl Space {
         self.module(id)?;
         host.close(id).map_err(|e| err("close", e))?;
         self.modules.retain(|m| m.id != id);
+        // A one-app rig goes with its app.
+        let empty: Vec<u32> = self
+            .rigs
+            .iter()
+            .filter(|r| r.single && !self.modules.iter().any(|m| m.rig == r.id))
+            .map(|r| r.id)
+            .collect();
+        self.rigs.retain(|r| !empty.contains(&r.id));
         if self.selected == Some(id) {
             self.selected = self.modules.last().map(|m| m.id);
         }
@@ -208,6 +375,8 @@ impl Space {
             let _ = host.close(m.id);
         }
         self.selected = None;
+        self.rigs.clear();
+        self.current = None;
     }
 
     pub fn select(&mut self, id: Id) -> Result<(), String> {
@@ -228,16 +397,23 @@ impl Space {
         Ok(())
     }
 
-    pub fn mix(&mut self, host: &mut Host, id: Id, level: f32, mute: bool) -> Result<(), String> {
+    pub fn mix(
+        &mut self,
+        host: &mut Host,
+        id: Id,
+        level: f32,
+        mute: bool,
+        solo: bool,
+    ) -> Result<(), String> {
         let m = self.module_mut(id)?;
         m.level = level.clamp(0.0, 1.5);
         m.mute = mute;
+        m.solo = solo;
         let (level, mute) = (m.level, m.mute);
         if kind(host, id) == Some(Kind::Modulator) {
             return Ok(());
         }
-        host.strip(id, level, mute, false)
-            .map_err(|e| err("mix", e))
+        host.strip(id, level, mute, solo).map_err(|e| err("mix", e))
     }
 
     /// One cable from `from` to `to`. Audio when `from` makes sound;
@@ -333,6 +509,7 @@ impl Space {
         m.x = saved.x;
         m.y = saved.y;
         m.pads = saved.pads;
-        self.mix(host, id, saved.level, saved.mute)
+        m.rig = saved.rig;
+        self.mix(host, id, saved.level, saved.mute, saved.solo)
     }
 }

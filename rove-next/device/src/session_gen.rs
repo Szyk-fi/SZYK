@@ -18,6 +18,8 @@ pub enum Step {
     Chain(usize, usize),
     /// Modulation from launch `from` into the first modulatable control of `to`.
     Modulate(usize, usize),
+    /// Start a new rig (true: a patch rig); later launches go into it.
+    Rig(bool),
 }
 
 /// Plan a session of exactly `n` apps from the catalog. Apps cycle through
@@ -30,7 +32,14 @@ pub fn plan(catalog: &[Tile], n: usize) -> Vec<Step> {
         return steps;
     }
     let (mut launched, mut s, mut e, mut m) = (0usize, 0usize, 0usize, 0usize);
+    let mut group = 0usize;
     while launched < n {
+        // Two chains to a rig, every third rig a patch: how a player who
+        // builds a lot would end up, many small rigs rather than one heap.
+        if group.is_multiple_of(2) {
+            steps.push(Step::Rig(group / 2 % 3 == 2));
+        }
+        group += 1;
         let head = add(&mut steps, &mut launched, sounds[s % sounds.len()]);
         s += 1;
         // Effects after the sound: two in every other group, else one.
@@ -66,6 +75,9 @@ pub fn build(
         match step {
             Step::Add(app, release) => ids.push(space.add(host, registry, store, app, *release)?),
             Step::Chain(a, b) => space.link(host, ids[*a], ids[*b], None, None)?,
+            Step::Rig(patch) => {
+                space.new_rig("", *patch, false);
+            }
             Step::Modulate(a, b) => {
                 let target = host.modulation_targets().find(|(to, _)| *to == ids[*b]);
                 if let Some((to, key)) = target {
@@ -74,6 +86,7 @@ pub fn build(
             }
         }
     }
+    space.enter_rig(None)?;
     if let Some(first) = ids.first() {
         space.select(*first)?;
     }
@@ -116,6 +129,7 @@ mod tests {
                 match step {
                     Step::Add(..) => seen += 1,
                     Step::Chain(a, b) | Step::Modulate(a, b) => assert!(*a < seen && *b < seen),
+                    Step::Rig(_) => {}
                 }
             }
         }
