@@ -105,7 +105,12 @@ impl Scheduler {
             (2, 2) => (0.1 + t * 0.24, 1.0 + cycle, 0.08),
             (2, _) => (
                 0.1 + t * 0.24,
-                0.5 + 1.5 * if n.is_multiple_of(2) { cycle } else { 1.0 - cycle },
+                0.5 + 1.5
+                    * if n.is_multiple_of(2) {
+                        cycle
+                    } else {
+                        1.0 - cycle
+                    },
                 0.08,
             ),
             (3, 0) => (0.08 + t * 0.28, 1.0, 0.04),
