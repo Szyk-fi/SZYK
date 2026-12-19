@@ -152,19 +152,12 @@ impl Worker {
             Command::Afterimage(command) => self.afterimage.command(&mut self.host, r, command),
             Command::EffectPad { index, pressed } => self.afterimage.pad(&mut self.host, index, pressed),
             Command::MidiCc { channel, number, value, time_us } =>
-                self.afterimage.cc(&mut self.host, r, channel, number, value, time_us),
+                self.afterimage.cc(&mut self.host, r, (channel, number, value, time_us)),
             Command::MidiProgram { channel, program } =>
                 self.afterimage.program(&mut self.host, r, channel, program),
             Command::MidiRealtime { status, time_us } =>
                 self.afterimage.realtime(&mut self.host, status, time_us),
-            Command::NoteOn { key, velocity } => match self.host.focus() {
-                Some(id) if self.host.is_afterimage(id) => {
-                    if (36..=51).contains(&key) && velocity > 0 {
-                        self.afterimage.pad(&mut self.host, key - 36, true)
-                    } else {
-                        Ok(())
-                    }
-                }
+            Command::NoteOn { key, velocity } => match self.afterimage.note_target(&self.host) {
                 Some(id) if key < 128 && velocity > 0 => {
                     // A retrigger on another app releases the old owner first.
                     if let Some(old) = self.held[usize::from(key)].take() {
@@ -184,9 +177,6 @@ impl Worker {
                 _ => Ok(()),
             },
             Command::NoteOff { key } => {
-                if key == 48 {
-                    let _ = self.afterimage.release_burst(&mut self.host);
-                }
                 // Release goes to whichever app took the note on, even if
                 // focus moved while the pad was held.
                 if let Some(id) = self.held.get_mut(usize::from(key)).and_then(Option::take) {

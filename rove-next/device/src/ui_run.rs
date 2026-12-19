@@ -54,6 +54,7 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                 window.set_effect_expression(i32::from(fx.expression));
                 window.set_effect_channel(i32::from(fx.channel));
                 window.set_effect_clock(fx.clock);
+                window.set_effect_input(fx.input.as_str().into());
             }
             window.set_app_title(app.title.as_str().into());
             window.set_pages(model(
@@ -160,6 +161,7 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
                 "expression" => AfterimageCommand::Expression(value),
                 "channel" => AfterimageCommand::Channel(value),
                 "clock" => AfterimageCommand::Clock(value != 0),
+                "input" => AfterimageCommand::NextInput,
                 _ => return,
             };
             w.send(Command::Afterimage(command));

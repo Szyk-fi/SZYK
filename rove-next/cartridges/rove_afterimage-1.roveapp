@@ -95,7 +95,7 @@ widget loop_burst slider
 widget loop_order slider
 widget speed_mode slider
 widget stepped_speed slider
-page performance Performance
+page performance Play
 control scene
 control variant
 control activity
@@ -104,7 +104,7 @@ control mix
 control hold
 control reverse
 end
-page clock Timing and motion
+page clock Clock
 control bpm
 control division
 control shape
@@ -112,7 +112,7 @@ control spread
 control mod_depth
 control mod_rate
 end
-page space Tone and space
+page space Tone
 control filter
 control resonance
 control space
@@ -121,7 +121,7 @@ control effect_level
 control bypass
 control trails
 end
-page phrase Phrase recorder
+page phrase Loop
 control loop_enable
 control loop_command
 control loop_level
@@ -130,7 +130,7 @@ control loop_reverse
 control loop_pre
 control quantize
 end
-page configuration Loop configuration
+page configuration Setup
 control loop_only
 control loop_fade
 control loop_shape

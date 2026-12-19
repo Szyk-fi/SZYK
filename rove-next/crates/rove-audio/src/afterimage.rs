@@ -91,8 +91,7 @@ impl Prepared {
     fn reverse_tap(&self, delay: f32, beat: f32) -> [f32; 2] {
         // Two half-overlapped backwards read windows. A moving delay of
         // 2 samples per frame reads the capture backwards at unity speed.
-        let window = (beat * 0.25)
-            .clamp(self.rate as f32 * 0.02, self.rate as f32 * 0.2) as u64;
+        let window = (beat * 0.25).clamp(self.rate as f32 * 0.02, self.rate as f32 * 0.2) as u64;
         let max_delay = (self.tap_history.capacity() - 2) as f32;
         let base = delay.min(max_delay - 2.0 * window as f32).max(2.0);
         let mut output = [0.0; 2];

@@ -1,5 +1,6 @@
 //! Messages between the UI, the render worker and the device callback.
 use rove_runtime::app_host::Id;
+pub use rove_runtime::afterimage_control::{AfterimageCommand, AfterimageView};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 
 #[derive(Clone, Debug)]
@@ -41,33 +42,6 @@ pub enum Command {
     },
     Master(f32),
     Quit,
-}
-
-#[derive(Clone, Debug)]
-pub enum AfterimageCommand {
-    Select(u8),
-    Recall,
-    Copy,
-    Save,
-    Transfer,
-    Tap,
-    Expression(u8),
-    Channel(u8),
-    Clock(bool),
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AfterimageView {
-    pub scene: usize,
-    pub variant: usize,
-    pub phrase: String,
-    pub seconds: f32,
-    pub slot: u8,
-    pub occupied: bool,
-    pub copied: bool,
-    pub expression: u8,
-    pub channel: u8,
-    pub clock: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

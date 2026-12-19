@@ -126,6 +126,7 @@ export component ShellWindow inherits Window {
     in property <int> effect-expression;
     in property <int> effect-channel;
     in property <bool> effect-clock;
+    in property <string> effect-input;
     in property <[string]> effect-pads: ["Braid", "Shuffle", "Pitch Tide", "Mist", "Orbit", "Cascade", "Scatter", "Cutaway", "Steps", "Lattice", "Refraction", "Variation", "Record", "Play", "Overdub", "Stop"];
     in property <[string]> expressions: ["Activity", "Shape", "Filter", "Mix", "Repeats", "Space", "Loop level"];
     callback effect-command(string, int);
@@ -283,6 +284,7 @@ export component ShellWindow inherits Window {
                                 Text { text: effect-status; color: #7fffd7; font-size: 16px; }
                             }
                         }
+                        if effect-open: Button { label: "Send: " + effect-input; clicked => { root.effect-command("input", 0); } }
                         if effect-open: HorizontalLayout {
                             spacing: 4px;
                             Button { label: effect-clock ? "EXT" : "INT"; active: effect-clock; clicked => { root.effect-command("clock", effect-clock ? 0 : 1); } }
