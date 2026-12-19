@@ -34,7 +34,7 @@ pub use routing::{
     TimedNote, TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES, MAX_TIMED_NOTES,
 };
 
-pub const MAX_INSTANCES: usize = 64;
+pub const MAX_INSTANCES: usize = 128;
 pub type Id = u64;
 
 #[derive(Debug)]
@@ -92,6 +92,8 @@ pub struct Host {
     /// never allocates; `input_frames` is 0 outside `render_with_input`.
     input: Box<[[f32; TARGET.max_frames]; 2]>,
     input_frames: usize,
+    /// One stereo block per running app, reused every render.
+    blocks: Box<[[[f32; TARGET.max_frames]; 2]]>,
 }
 
 impl Host {
@@ -115,6 +117,7 @@ impl Host {
             rhythm: None,
             input: Box::new([[0.0; TARGET.max_frames]; 2]),
             input_frames: 0,
+            blocks: vec![[[0.0; TARGET.max_frames]; 2]; MAX_INSTANCES].into_boxed_slice(),
         })
     }
 

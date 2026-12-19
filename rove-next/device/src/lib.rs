@@ -29,6 +29,7 @@ pub mod messages;
 pub mod null_output;
 pub mod pads;
 pub mod scope;
+pub mod session_gen;
 pub mod sets;
 pub mod settings;
 pub mod space;

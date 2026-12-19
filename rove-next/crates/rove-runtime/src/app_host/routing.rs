@@ -200,7 +200,13 @@ impl Host {
             .instances
             .values()
             .any(|i| i.engine.is_some() && i.solo && !i.mute);
-        let mut blocks = [[[0.0; TARGET.max_frames]; 2]; MAX_INSTANCES];
+        // Owned by the host so a session of many apps neither grows the audio
+        // thread's stack nor clears blocks it does not use this time.
+        let blocks = &mut self.blocks[..self.render_order.len().min(MAX_INSTANCES)];
+        for [l, r] in blocks.iter_mut() {
+            l[..left.len()].fill(0.0);
+            r[..right.len()].fill(0.0);
+        }
         for (index, &id) in self.render_order.iter().enumerate() {
             let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
             i.peak = 0.0;
