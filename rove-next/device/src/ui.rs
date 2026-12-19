@@ -1186,6 +1186,8 @@ component ClipCell inherits Rectangle {
 // level with the meter beside it, and M and S at the bottom.
 component MixStrip inherits Rectangle {
     in property <StripItem> s;
+    // The master has no mute or solo: it is the output itself.
+    in property <bool> buttons: true;
     callback level(float);
     callback mute;
     callback solo;
@@ -1209,8 +1211,8 @@ component MixStrip inherits Rectangle {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
         moved => { if (self.pressed) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
     }
-    Brk { x: 6px; y: parent.height - 102px; width: parent.width - 12px; height: 44px; label: "M"; hue: Sig.red; on: s.mute; clicked => { root.mute(); } }
-    Brk { x: 6px; y: parent.height - 52px; width: parent.width - 12px; height: 44px; label: "S"; hue: Sig.white; on: s.solo; clicked => { root.solo(); } }
+    if buttons: Brk { x: 6px; y: parent.height - 102px; width: parent.width - 12px; height: 44px; label: "M"; hue: Sig.red; on: s.mute; clicked => { root.mute(); } }
+    if buttons: Brk { x: 6px; y: parent.height - 52px; width: parent.width - 12px; height: 44px; label: "S"; hue: Sig.white; on: s.solo; clicked => { root.solo(); } }
 }
 
 export component ShellWindow inherits Window {
@@ -1601,6 +1603,7 @@ export component ShellWindow inherits Window {
                             y: 58px;
                             width: 88px;
                             height: parent.height - 68px;
+                            buttons: false;
                             s: { id: -1, title: "MASTER", rig: "", hue: Sig.white, level: master-level / 1.5, mute: false, solo: false, peak: 0, first: true };
                             level(v) => { root.set-master(v * 1.5); }
                         }
