@@ -154,6 +154,29 @@ class LibraryTest(unittest.TestCase):
         parts = library.pick([d], LIB, "reverb", 6000, 1)
         self.assertIn("allpass", parts[0][1])
 
+    def test_meaning_reorders_the_keyword_shortlist(self):
+        # Two passages mention the phrase equally often; the embedder says the second is the one about it.
+        a = {"title": "a", "text": ("granular " * 10 + "filler " * 800)[:6000]}
+        b = {"title": "b", "text": ("granular " * 10 + "windowed grains overlap " * 200)[:6000]}
+        vec = lambda t: [1.0, 0.0] if t.startswith("search_query") or "windowed" in t else [0.0, 1.0]
+        got = library.pick([a, b], LIB, "granular", 6000, 1, embed=lambda ts: [vec(t) for t in ts])
+        self.assertEqual(got[0][0]["title"], "b")
+        # With no embedder, or a broken one, keywords decide and nothing raises.
+        def broken(ts):
+            raise OSError("model gone")
+        self.assertEqual(len(library.pick([a, b], LIB, "granular", 6000, 1, embed=broken)), 1)
+
+    def test_the_embedder_needs_the_model_installed(self):
+        def tags(model_names):
+            def post(path, body):
+                if path == "/api/tags":
+                    return {"models": [{"name": n} for n in model_names]}
+                return {"embeddings": [[1.0, 0.0] for _ in body["input"]]}
+            return post
+        self.assertIsNone(library.ollama_embedder("http://x", post=tags(["qwen2.5-coder:7b"])))
+        e = library.ollama_embedder("http://x", post=tags(["nomic-embed-text:latest"]))
+        self.assertEqual(e(["a", "b", "c"]), [[1.0, 0.0]] * 3)
+
 
 if __name__ == "__main__":
     unittest.main()

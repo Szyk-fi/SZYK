@@ -364,7 +364,7 @@ def note_path(root: str, name: str) -> str:
 
 def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, papers: int, max_chunks: int,
           schema_path: str, fetcher: Fetcher | None = None, post=None, store: str | None = None,
-          library_dir: str | None = None, own_dir: str | None = None, run=None) -> dict:
+          library_dir: str | None = None, own_dir: str | None = None, run=None, embed="auto") -> dict:
     """Your own files and the downloaded library come first (their best-matching passages, up to two thirds of
     max_chunks); the web (Wikipedia, arXiv, --url pages) fills the rest."""
     import library as lib_mod
@@ -377,7 +377,11 @@ def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, 
     kw = {"run": run} if run else {}
     local = lib_mod.docs(library_dir or os.path.join(store, "library"), lib, phrase,
                          own=own_dir or os.path.join(store, "my-files"), **kw)
-    local_parts = lib_mod.pick(local, lib, phrase, CHUNK, (max_chunks * 2) // 3 if (urls or wiki or papers) else max_chunks)
+    if embed == "auto":
+        embed = lib_mod.ollama_embedder(DEFAULT_HOST)
+        print("passages ranked by meaning (nomic-embed-text)" if embed else
+              "passages ranked by keywords (ollama pull nomic-embed-text ranks them by meaning)", file=sys.stderr)
+    local_parts = lib_mod.pick(local, lib, phrase, CHUNK, (max_chunks * 2) // 3 if (urls or wiki or papers) else max_chunks, embed=embed or None)
     status(home, phrase=phrase, stage="gathering", done=0, total=0)
     docs = wikipedia(f, phrase, wiki) + arxiv(f, phrase, papers) + (crawl(f, urls, crawl_pages) if urls else [])
     sources = []
@@ -435,6 +439,7 @@ def main(argv=None):
     l.add_argument("--papers", type=int, default=25, help="most arXiv abstracts")
     l.add_argument("--max-chunks", type=int, default=40, help="most text chunks sent to Ollama (about 10-30 s each)")
     l.add_argument("--schema", default=os.path.join(HERE, "checklist_schema.json"))
+    l.add_argument("--no-embed", action="store_true", help="rank library passages by keywords only")
     l.add_argument("--library", help="downloaded library folder; default <store>/library")
     l.add_argument("--mine", help="folder of your own files; default <store>/my-files")
     ls = sub.add_parser("list", help="list skill packs")
@@ -448,7 +453,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "learn":
         s = learn(a.phrase, a.root, a.url, a.crawl, a.wiki, a.papers, a.max_chunks, a.schema, store=a.store,
-                  library_dir=a.library, own_dir=a.mine)
+                  library_dir=a.library, own_dir=a.mine, embed=None if a.no_embed else "auto")
         print(f"learned {s['phrase']!r} from {s['sources']} sources ({s['from_library']} from your files and the library): "
               f"{len(s['techniques'])} techniques, {len(s['parameters'])} parameters")
         print(note_path(a.root, slug(a.phrase)))

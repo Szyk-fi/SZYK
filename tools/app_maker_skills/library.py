@@ -74,9 +74,46 @@ def score(text: str, words: list[str], phrase: str) -> int:
     return sum(low.count(w) for w in words) + 5 * low.count(phrase.lower())
 
 
-def pick(docs: list[dict], lib: dict, phrase: str, size: int, limit: int) -> list[tuple[dict, str]]:
-    """The `limit` chunks of `size` characters that mention the phrase most. A 500-page book has a few pages
-    on any one topic; sending the model only those is what makes a library usable with a 7B model."""
+EMBED_MODEL = os.environ.get("ROVE_EMBED_MODEL", "nomic-embed-text")
+SHORTLIST = 150  # passages embedded per learn: keywords cut 2000 documents down, meaning picks among these
+EMBED_CHARS = 2000  # nomic-embed-text reads about 2k tokens; the start of a passage says what it is about
+
+
+def ollama_embedder(host: str, model: str = EMBED_MODEL, post=None):
+    """A function texts -> vectors using Ollama's /api/embed, or None when the model is not installed
+    (`ollama pull nomic-embed-text`). `post` replaces the HTTP call in tests."""
+    def call(path: str, body: dict | None):
+        if post is not None:
+            return post(path, body)
+        req = urllib.request.Request(host.rstrip("/") + path, data=json.dumps(body).encode() if body else None,
+                                     method="POST" if body else "GET", headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+    try:
+        names = [m.get("name", "") for m in call("/api/tags", None).get("models", [])]
+    except Exception:
+        return None
+    if not any(n == model or n.startswith(model + ":") for n in names):
+        return None
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        out = []
+        for i in range(0, len(texts), 16):
+            out += call("/api/embed", {"model": model, "input": [t[:EMBED_CHARS] for t in texts[i:i + 16]]})["embeddings"]
+        return out
+    return embed
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na, nb = sum(x * x for x in a) ** 0.5, sum(y * y for y in b) ** 0.5
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def pick(docs: list[dict], lib: dict, phrase: str, size: int, limit: int, embed=None) -> list[tuple[dict, str]]:
+    """The `limit` chunks of `size` characters that best match the phrase. A 500-page book has a few pages
+    on any one topic; sending the model only those is what makes a library usable with a 7B model.
+    Keywords shortlist; with `embed`, meaning (cosine similarity to the phrase) orders the shortlist."""
     words = terms(lib, phrase)
     scored = []
     for d in docs:
@@ -87,6 +124,16 @@ def pick(docs: list[dict], lib: dict, phrase: str, size: int, limit: int) -> lis
             if s >= 3:
                 scored.append((s, len(scored), d, part))
     scored.sort(key=lambda x: (-x[0], x[1]))
+    if embed is not None and len(scored) > limit:
+        short = scored[:SHORTLIST]
+        try:
+            vecs = embed([f"search_query: {phrase}"] + [f"search_document: {part}" for _, _, _, part in short])
+        except Exception:
+            vecs = None  # the embedding model failed: keywords alone still work
+        if vecs:
+            sims = [cosine(vecs[0], v) for v in vecs[1:]]
+            order = sorted(range(len(short)), key=lambda i: (-sims[i], i))
+            return [(short[i][2], short[i][3]) for i in order[:limit]]
     return [(d, part) for _, _, d, part in scored[:limit]]
 
 
