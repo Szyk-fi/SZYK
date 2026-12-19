@@ -122,7 +122,7 @@ impl AppMakerApp {
             show_cmds: false,
             repo: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
             editing: None,
-            status: "Tick what you want, leave the rest on auto, then MAKE APP.".into(),
+            status: "Choose what you care about, leave the rest on Auto, then MAKE APP.".into(),
             job: None,
             skill_job: None,
             skill_files: Vec::new(),
@@ -293,6 +293,91 @@ impl AppMakerApp {
         self.skill_files.get(self.skill_idx).and_then(|p| skills::preview(p).ok()).unwrap_or_default()
     }
 
+    /// The checklist for the desktop window's dropdowns: label, one-line help, the options
+    /// ("Auto" first) and which is chosen (0 = Auto).
+    pub fn desktop_items(&self) -> Vec<(String, String, Vec<String>, usize)> {
+        ITEMS.iter().enumerate().map(|(i, item)| {
+            let mut options = vec!["Auto (random)".to_string()];
+            options.extend(item.options.iter().map(|o| o.to_string()));
+            (item.label.to_string(), item.doc.to_string(), options, self.spec.choice[i].map(|c| c + 1).unwrap_or(0))
+        }).collect()
+    }
+
+    /// Choose an item from the desktop dropdown: 0 puts it back on Auto.
+    pub fn desktop_set_choice(&mut self, item: usize, index: usize) {
+        if let Some(it) = ITEMS.get(item) {
+            self.spec.choice[item] = index.checked_sub(1).filter(|c| *c < it.options.len());
+        }
+    }
+
+    /// The fine details for the desktop sliders: label, range, the value a detail starts at when
+    /// switched on, its value if set, and that value as text.
+    pub fn desktop_details(&self) -> Vec<(String, f32, f32, f32, Option<f32>, String)> {
+        DETAILS.iter().enumerate().map(|(i, d)| {
+            let v = self.spec.detail[i];
+            (d.label.to_string(), d.min, d.max, d.start, v, v.map(|v| format_detail(d, v)).unwrap_or_else(|| "Auto".into()))
+        }).collect()
+    }
+
+    /// Set a detail from the desktop: None = Auto; a value snaps to the detail's step.
+    pub fn desktop_set_detail(&mut self, i: usize, value: Option<f32>) {
+        let Some(d) = DETAILS.get(i) else { return };
+        self.spec.detail[i] = value.map(|v| {
+            let snapped = d.min + ((v - d.min) / d.step).round() * d.step;
+            if d.step >= 1.0 { snapped.round().clamp(d.min, d.max) } else { snapped.clamp(d.min, d.max) }
+        });
+    }
+
+    /// The name: typed text (cleaned like every made app's name), or empty for an automatic one.
+    pub fn desktop_name(&self) -> String { self.spec.name.clone().unwrap_or_default() }
+    pub fn desktop_set_name(&mut self, name: &str) {
+        let n = spec::clean_name(name);
+        self.spec.name = if n.is_empty() { None } else { Some(n) };
+    }
+    pub fn desktop_random_name(&mut self) {
+        self.spec.name = Some(spec::resolve(&Spec { name: None, ..self.spec.clone() }, &mut self.rng).name);
+    }
+
+    /// Apps made so far, for TEST APP's dropdown, and which one is picked.
+    pub fn desktop_tests(&mut self) -> (Vec<String>, usize) {
+        self.refresh_tests();
+        (self.tests.iter().map(|t| t.0.clone()).collect(), self.test_idx)
+    }
+    /// Saved instruments for the desktop list, grouped by their app type (Keys, Bass, Pad...):
+    /// (category, name, a short description, index for `desktop_pick_test`), sorted by category
+    /// then name. The type comes from the maker.json saved beside each app.
+    pub fn desktop_saved(&mut self) -> Vec<(String, String, String, usize)> {
+        self.refresh_tests();
+        let mut out: Vec<_> = self.tests.iter().enumerate().map(|(i, (name, patch))| {
+            let checklist = patch.parent().map(|d| d.join("maker.json"))
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            let field = |k: &str| checklist.as_ref().and_then(|c| c.get(k)).and_then(|v| v.as_str()).map(str::to_string);
+            let category = field("type").unwrap_or_else(|| "Other".into());
+            let about = [field("engine"), field("mood"), field("space")].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            (category, name.clone(), about, i)
+        }).collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+        out
+    }
+    pub fn desktop_pick_test(&mut self, i: usize) {
+        if i < self.tests.len() { self.test_idx = i; }
+    }
+
+    /// Learned skills, which one is picked and whether it is on.
+    pub fn desktop_skills(&mut self) -> (Vec<String>, usize, bool) {
+        self.refresh_skills();
+        let names = self.skill_files.iter().map(|p| p.file_stem().unwrap_or_default().to_string_lossy().replace('_', " ")).collect();
+        let on = self.skill_files.get(self.skill_idx).is_some_and(|p| p.extension().and_then(|s| s.to_str()) == Some("md"));
+        (names, self.skill_idx, on)
+    }
+    pub fn desktop_pick_skill(&mut self, i: usize) {
+        if i < self.skill_files.len() { self.skill_idx = i; }
+    }
+
+    /// How many checklist items and details the player has set (the rest are random).
+    pub fn desktop_ticked(&self) -> usize { self.spec.ticked() }
+
     fn rows(&self) -> Vec<(String, String)> {
         let mut rows = Vec::with_capacity(N_ROWS);
         let made = self.made.as_ref().map(|(r, _)| r.name.clone());
@@ -323,7 +408,9 @@ impl AppMakerApp {
 
     /// Fill the AUTO items, build the patch, check it compiles, and hand it to the pads.
     fn make(&mut self) {
-        let r = spec::resolve(&self.spec, &mut self.rng);
+        // Enabled skills that voted (skills.py) lean the random fill toward what their sources describe.
+        let votes = skills::votes(&skills::root(&self.out_dir));
+        let r = spec::resolve_with(&self.spec, &mut self.rng, votes.as_ref());
         let patch = spec::build_patch(&r, &mut self.rng);
         match self.to_pads(&patch) {
             Ok(()) => {
@@ -871,6 +958,25 @@ mod tests {
     fn press_row(a: &mut AppMakerApp, row: usize) {
         let steps = row as i32 - a.list.selected as i32;
         a.tick(&Input { navigation_steps: steps, knob1_press: true, ..Default::default() });
+    }
+
+    #[test]
+    fn saved_instruments_are_listed_by_category() {
+        let (mut a, _dir) = app("saved_list");
+        for (name, kind) in [("Zed Bass", 1), ("Alpha Pad", 3), ("Bee Bass", 1)] {
+            a.spec = Spec::default();
+            a.spec.name = Some(name.into());
+            a.spec.choice[spec::TYPE] = Some(kind);
+            a.make();
+            a.install().unwrap();
+        }
+        let saved = a.desktop_saved();
+        let rows: Vec<_> = saved.iter().map(|s| (s.0.as_str(), s.1.as_str())).collect();
+        assert_eq!(rows, [("Bass", "Bee Bass"), ("Bass", "Zed Bass"), ("Pad", "Alpha Pad")]);
+        // Picking from the list loads that app on the pads.
+        a.desktop_pick_test(saved[2].3);
+        a.test_app();
+        assert_eq!(a.on_pads, "Alpha Pad");
     }
 
     #[test]

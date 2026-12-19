@@ -54,6 +54,31 @@ pub fn knowledge(dir: &Path, brief: &str) -> String {
     }
     result.chars().take(6000).collect()
 }
+/// MAKE APP's lean: the checklist votes of every enabled skill that has them (`<name>.votes.json`
+/// beside `<name>.md`, written by tools/app_maker_skills/skills.py), summed. A disabled note stops
+/// steering along with its notes. None when no enabled skill voted, so the fill stays plain random.
+pub fn votes(dir: &Path) -> Option<super::spec::Votes> {
+    let mut total: Option<super::spec::Votes> = None;
+    for path in catalog(dir) {
+        if path.extension().and_then(|s| s.to_str()) != Some("md") { continue; }
+        let side = path.with_extension("votes.json");
+        let Ok(file) = fs::File::open(&side) else { continue };
+        let mut bytes = Vec::new();
+        if file.take(65536).read_to_end(&mut bytes).is_err() { continue; }
+        let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { continue };
+        let v = super::spec::votes_from_json(&json);
+        let sum = total.get_or_insert_with(|| vec![Vec::new(); v.len()]);
+        for (item, list) in v.into_iter().enumerate() {
+            for (opt, n) in list {
+                match sum[item].iter_mut().find(|(o, _)| *o == opt) {
+                    Some(e) => e.1 += n,
+                    None => sum[item].push((opt, n)),
+                }
+            }
+        }
+    }
+    total.filter(|v| v.iter().any(|l| !l.is_empty()))
+}
 pub fn distill(ep: &super::ollama::Endpoint, dir: &Path, topic: &str, source: &str) -> Result<PathBuf,String> {
     let topic = topic.trim();
     if topic.is_empty() || source.trim().is_empty() { return Err("Supply a topic and research text.".into()); }
@@ -91,6 +116,26 @@ mod tests {
         assert!(preview(&disabled).unwrap().contains("granular synthesis"));
         toggle(&disabled).unwrap();
         assert!(knowledge(&dir, "granular").contains("granular synthesis"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn only_enabled_skills_vote_and_their_votes_add_up() {
+        let dir = std::env::temp_dir().join(format!("rove-skill-votes-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert!(votes(&dir).is_none(), "no skills, no lean");
+        let space = super::super::spec::SPACE;
+        for name in ["a", "b"] {
+            fs::write(dir.join(format!("{name}.md")), "# x").unwrap();
+            fs::write(dir.join(format!("{name}.votes.json")), r#"{"checklist_votes":{"space":[{"option":"Cloud","votes":2}]}}"#).unwrap();
+        }
+        let v = votes(&dir).unwrap();
+        assert_eq!(v[space].len(), 1);
+        assert_eq!(v[space][0].1, 4, "two skills voting for the same option add up");
+        toggle(&dir.join("a.md")).unwrap();
+        assert_eq!(votes(&dir).unwrap()[space][0].1, 2, "a disabled skill stops voting");
+        toggle(&dir.join("b.md")).unwrap();
+        assert!(votes(&dir).is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -10,6 +10,7 @@ fi
 echo "App Maker verification at $(git rev-parse HEAD)"
 python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11+ required"'
 python3 -m unittest discover -s tools -p 'test_app_maker_*.py' -v
+python3 -m unittest tools/app_maker_skills/test_skills.py tools/app_maker_skills/test_library.py -v
 bash -n tools/install_app_maker_mac.sh
 if [[ $# -eq 1 ]]; then
     echo "Python package verification complete. Rust not checked."

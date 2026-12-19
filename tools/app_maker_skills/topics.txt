@@ -1,0 +1,116 @@
+# One skill per line; lines starting with # are ignored. Grouped by what the library covers.
+# Oscillators and synthesis
+subtractive synthesis
+virtual analog oscillator
+polyblep anti-aliasing
+wavetable synthesis
+wavetable morphing
+fm synthesis
+phase modulation
+dx7 operators
+additive synthesis
+supersaw detuned oscillators
+hard sync oscillator
+pulse width modulation
+noise generators
+karplus-strong plucked string
+physical modelling strings
+modal synthesis
+waveguide synthesis
+bowed string model
+drum membrane model
+vocal formant synthesis
+speech synthesis vowels
+chiptune synthesis
+vector synthesis
+granular synthesis cloud
+pitch-synchronous granular
+sample playback looping
+sample slicing
+time stretching
+pitch shifting
+# Filters and EQ
+state variable filter
+moog ladder filter
+diode ladder filter
+sallen-key filter
+comb filter
+formant filter
+allpass filter
+biquad filter design
+zero-delay feedback filters
+parametric equalizer
+vowel filter
+resonance and self-oscillation
+filter keytracking
+# Modulation
+lfo shapes
+adsr envelope
+looping envelope
+random modulation sample and hold
+modulation matrix
+macro controls
+envelope follower
+step sequencer modulation
+lag and slew
+chaos and strange attractors
+# Effects
+algorithmic reverb
+plate reverb
+spring reverb
+shimmer reverb
+convolution reverb
+feedback delay network
+tape delay
+ping-pong delay
+chorus
+flanger
+phaser
+tremolo
+vibrato
+ring modulation
+frequency shifter
+bitcrusher
+waveshaping
+wavefolder
+tube saturation
+overdrive and fuzz
+compressor
+limiter
+transient shaper
+gate and expander
+sidechain ducking
+vocoder
+spectral freeze
+spectral processing
+auto-pan and stereo width
+rotary speaker
+tape saturation and wow flutter
+lo-fi vinyl and noise
+# Drums and rhythm
+kick drum synthesis
+snare drum synthesis
+hi-hat synthesis
+808 drum machine
+909 drum machine
+clap synthesis
+tom synthesis
+cymbal synthesis
+euclidean rhythms
+polyrhythms
+swing and groove
+generative sequencing
+arpeggiator patterns
+probability sequencer
+markov melodies
+chord progressions
+scales and tunings
+microtonal tuning
+# Performance and mixing
+looper design
+beat chopping
+voice allocation polyphony
+unison and detune
+portamento and glide
+mpe expressive control
+mixing levels and gain staging

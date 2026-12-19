@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # Default-branch legacy simulator and browser demo.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: cargo
+    directory: /site/native
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+  # Standalone Rust screenshot utility workspaces.
+  - package-ecosystem: cargo
+    directories:
+      - /tools/panel_shot
+      - /tools/busker_shot
+      - /tools/panel_shot_liquid
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+  # Keep full-SHA action pins maintained. Updates are pull requests, not merges.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2

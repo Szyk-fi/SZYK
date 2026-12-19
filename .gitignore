@@ -68,3 +68,4 @@ chiptunes/*
 work/**/*.wav
 work/**/*.mp4
 tools/liquid-light/build/
+__pycache__/

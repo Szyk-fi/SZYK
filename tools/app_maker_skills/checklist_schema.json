@@ -1,0 +1,297 @@
+{
+  "properties": {
+    "attack": {
+      "maximum": 4.0,
+      "minimum": 0.0010000000474974513,
+      "type": "number"
+    },
+    "brightness": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "character": {
+      "enum": [
+        "Clean",
+        "Drive",
+        "Tube",
+        "Fold",
+        "Bitcrush",
+        "Tape"
+      ],
+      "type": "string"
+    },
+    "controls": {
+      "enum": [
+        "Simple",
+        "Standard",
+        "Deep"
+      ],
+      "type": "string"
+    },
+    "drive": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "engine": {
+      "enum": [
+        "Analog",
+        "Supersaw",
+        "FM",
+        "Wavetable",
+        "Plaits",
+        "Physical",
+        "String",
+        "Noise"
+      ],
+      "type": "string"
+    },
+    "envelope": {
+      "enum": [
+        "Pluck",
+        "Short",
+        "Medium",
+        "Swell",
+        "Hold"
+      ],
+      "type": "string"
+    },
+    "filter": {
+      "enum": [
+        "Off",
+        "Low-pass",
+        "Ladder",
+        "High-pass",
+        "Band-pass"
+      ],
+      "type": "string"
+    },
+    "glide": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "modfx": {
+      "enum": [
+        "None",
+        "Chorus",
+        "Phaser",
+        "Rotary"
+      ],
+      "type": "string"
+    },
+    "mood": {
+      "enum": [
+        "Dark",
+        "Bright",
+        "Warm",
+        "Cold",
+        "Dreamy",
+        "Aggressive",
+        "Playful",
+        "Eerie"
+      ],
+      "type": "string"
+    },
+    "morph": {
+      "enum": [
+        "None",
+        "Subtle",
+        "Wild"
+      ],
+      "type": "string"
+    },
+    "movement": {
+      "enum": [
+        "Still",
+        "Drift",
+        "Wobble",
+        "Steps",
+        "Chaos"
+      ],
+      "type": "string"
+    },
+    "movement_depth": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "movement_rate": {
+      "maximum": 12.0,
+      "minimum": 0.019999999552965164,
+      "type": "number"
+    },
+    "name": {
+      "maxLength": 24,
+      "type": "string"
+    },
+    "pads": {
+      "enum": [
+        "Poly",
+        "Mono",
+        "Glide"
+      ],
+      "type": "string"
+    },
+    "plaits": {
+      "enum": [
+        "va_vcf",
+        "phase_dist",
+        "fm6_a",
+        "fm6_b",
+        "fm6_c",
+        "wave_terrain",
+        "string_machine",
+        "chiptune",
+        "va",
+        "waveshaper",
+        "fm",
+        "grain",
+        "additive",
+        "wavetable",
+        "chord",
+        "speech",
+        "swarm",
+        "noise",
+        "particle",
+        "string",
+        "modal",
+        "bass_drum",
+        "snare_drum",
+        "hi_hat"
+      ],
+      "type": "string"
+    },
+    "release": {
+      "maximum": 8.0,
+      "minimum": 0.019999999552965164,
+      "type": "number"
+    },
+    "resonance": {
+      "maximum": 0.949999988079071,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "root": {
+      "enum": [
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B"
+      ],
+      "type": "string"
+    },
+    "scale": {
+      "enum": [
+        "Chromatic",
+        "Major",
+        "Minor",
+        "Dorian",
+        "Phrygian",
+        "Lydian",
+        "Mixolydian",
+        "Harm Minor",
+        "Pent Major",
+        "Pent Minor",
+        "Blues",
+        "Whole Tone",
+        "Hirajoshi"
+      ],
+      "type": "string"
+    },
+    "space": {
+      "enum": [
+        "Dry",
+        "Room",
+        "Hall",
+        "Plateau",
+        "Spring",
+        "Echo",
+        "Cloud",
+        "Shimmer"
+      ],
+      "type": "string"
+    },
+    "space_amount": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "table": {
+      "enum": [
+        "Analog",
+        "Vocal",
+        "Glass",
+        "Metal",
+        "Digital"
+      ],
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "Keys",
+        "Bass",
+        "Lead",
+        "Pad",
+        "Pluck",
+        "Bell",
+        "Percussion",
+        "Drone"
+      ],
+      "type": "string"
+    },
+    "visual": {
+      "enum": [
+        "Scope",
+        "Spectrum",
+        "Graph"
+      ],
+      "type": "string"
+    },
+    "voices": {
+      "maximum": 16.0,
+      "minimum": 1.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "name",
+    "mood",
+    "type",
+    "engine",
+    "table",
+    "plaits",
+    "filter",
+    "character",
+    "movement",
+    "modfx",
+    "space",
+    "pads",
+    "envelope",
+    "scale",
+    "root",
+    "controls",
+    "visual",
+    "morph",
+    "brightness",
+    "resonance",
+    "attack",
+    "release",
+    "space_amount",
+    "movement_depth",
+    "movement_rate",
+    "drive",
+    "voices",
+    "glide"
+  ],
+  "type": "object"
+}

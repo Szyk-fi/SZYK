@@ -270,12 +270,45 @@ fn pick(rng: &mut Rng, weights: &[f32]) -> usize {
 /// The AUTO filling order: mood and type first, because every later weight reads them.
 const ORDER: [usize; N_ITEMS] = [MOOD, TYPE, ENGINE, TABLE, PLAITS, FILTER, CHARACTER, MOVEMENT, MODFX, SPACE, PADS, ENVELOPE, SCALE, ROOT, CONTROLS, VISUAL, MORPH];
 
+/// A skill pack's checklist votes: per item, (option, votes), most voted first. Empty = no opinion.
+pub type Votes = Vec<Vec<(usize, u32)>>;
+
+/// Read a skill's `checklist_votes` (skills.py's `skill.json`) into per-item option votes.
+pub fn votes_from_json(v: &Value) -> Votes {
+    let mut out: Votes = vec![Vec::new(); N_ITEMS];
+    for (i, item) in ITEMS.iter().enumerate() {
+        if let Some(list) = v.get("checklist_votes").and_then(|c| c.get(item.key)).and_then(Value::as_array) {
+            for e in list {
+                let opt = e.get("option").and_then(Value::as_str).and_then(|o| option_index(i, o));
+                let n = e.get("votes").and_then(Value::as_u64).unwrap_or(1) as u32;
+                if let Some(o) = opt {
+                    out[i].push((o, n.max(1)));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Fill every AUTO item. Ticked items are kept exactly as they are.
 pub fn resolve(spec: &Spec, rng: &mut Rng) -> Resolved {
+    resolve_with(spec, rng, None)
+}
+
+/// As `resolve`, leaning on a skill: an AUTO item the skill voted on takes one of its voted options
+/// (weighted by votes) seven times in ten, so a "granular synthesis" app is usually a cloud, but the
+/// random fill still surprises.
+pub fn resolve_with(spec: &Spec, rng: &mut Rng, votes: Option<&Votes>) -> Resolved {
     let mut choice = [0usize; N_ITEMS];
     for &item in ORDER.iter() {
+        let voted = votes.and_then(|v| v.get(item)).filter(|v| !v.is_empty());
         choice[item] = match spec.choice[item] {
             Some(c) if c < ITEMS[item].options.len() => c,
+            _ if voted.is_some() && rng.uni() < 0.7 => {
+                let v = voted.unwrap();
+                let w: Vec<f32> = v.iter().map(|(_, n)| *n as f32).collect();
+                v[pick(rng, &w)].0
+            }
             _ => {
                 let (mood, kind, engine) = (ITEMS[MOOD].options[choice[MOOD]], ITEMS[TYPE].options[choice[TYPE]], ITEMS[ENGINE].options[choice[ENGINE]]);
                 let w: Vec<f32> = ITEMS[item].options.iter().map(|o| weight(item, o, mood, kind, engine)).collect();
@@ -957,6 +990,25 @@ mod tests {
         };
         let (simple, standard, deep) = (count(0), count(1), count(2));
         assert!(simple <= 6 && simple < standard && standard < deep, "{simple} {standard} {deep}");
+    }
+
+    /// A skill's votes steer the random fill but never a ticked item.
+    #[test]
+    fn a_skill_leans_the_random_fill() {
+        let v = votes_from_json(&serde_json::json!({"checklist_votes": {"space": [{"option": "Cloud", "votes": 5}], "engine": [{"option": "Nope", "votes": 9}]}}));
+        assert_eq!(v[SPACE], vec![(option_index(SPACE, "Cloud").unwrap(), 5)]);
+        assert!(v[ENGINE].is_empty(), "an unknown option is dropped");
+        let mut clouds = 0;
+        for seed in 1..=200u32 {
+            let mut rng = Rng(seed.wrapping_mul(2_654_435_761) | 1);
+            if resolve_with(&Spec::default(), &mut rng, Some(&v)).label(SPACE) == "Cloud" {
+                clouds += 1;
+            }
+        }
+        assert!(clouds > 140, "about 7 in 10 plus chance: {clouds}/200");
+        let mut spec = Spec::default();
+        spec.choice[SPACE] = Some(0);
+        assert_eq!(resolve_with(&spec, &mut Rng(1), Some(&v)).label(SPACE), "Dry");
     }
 
     #[test]

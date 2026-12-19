@@ -346,6 +346,19 @@ mod tests {
         assert!(merged.choice[MOOD].is_some());
     }
 
+    /// The skills tool (tools/app_maker_skills/skills.py) votes in this schema's own options, read from a
+    /// committed copy so it runs without Rust. Regenerate: PORTAMAX_WRITE_SKILLS_SCHEMA=1 cargo test --lib skills_schema
+    #[test]
+    fn the_skills_schema_copy_is_current() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/app_maker_skills/checklist_schema.json");
+        let want = serde_json::to_string_pretty(&schema()).unwrap() + "\n";
+        if std::env::var_os("PORTAMAX_WRITE_SKILLS_SCHEMA").is_some() {
+            std::fs::write(path, &want).unwrap();
+        }
+        let have = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(have == want, "{path} is stale: run PORTAMAX_WRITE_SKILLS_SCHEMA=1 cargo test --lib skills_schema");
+    }
+
     #[test]
     fn ollama_off_is_a_plain_error_not_a_hang() {
         // Port 9 on localhost: nothing listens there on a dev machine or CI.
