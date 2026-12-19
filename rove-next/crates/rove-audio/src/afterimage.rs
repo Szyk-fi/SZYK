@@ -240,7 +240,9 @@ impl Afterimage {
 
 impl Processor for Afterimage {
     fn phrase_status(&self) -> Option<(PhraseState, usize)> {
-        self.prepared.as_ref().map(|p| (p.phrase.state(), p.phrase.frames()))
+        self.prepared
+            .as_ref()
+            .map(|p| (p.phrase.state(), p.phrase.frames()))
     }
 
     fn export_phrase(&self) -> Option<PhraseAudio> {
@@ -248,7 +250,9 @@ impl Processor for Afterimage {
     }
 
     fn import_phrase(&mut self, audio: &PhraseAudio) -> bool {
-        self.prepared.as_mut().is_some_and(|p| p.phrase.import(audio, &self.values))
+        self.prepared
+            .as_mut()
+            .is_some_and(|p| p.phrase.import(audio, &self.values))
     }
 
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError> {

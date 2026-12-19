@@ -1,5 +1,4 @@
-//! Optional control-plane MIDI translation, not a platform MIDI dispatcher.
-//! Caller must apply actions, handle channels, edges, transport and persistence.
+//! Controller translation and timestamped tempo estimation for Afterimage.
 use rove_audio::afterimage::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,4 +88,72 @@ pub fn program(number: u8) -> Option<Message> {
     (45..=60)
         .contains(&number)
         .then(|| Message::UserSlot(number - 45))
+}
+
+// The seven documented expression destinations; CC 4 is used by ROVE rather
+// than overloading the reference controller's CC 11 repeats message.
+pub const EXPRESSION_NAMES: [&str; 7] = [
+    "Activity",
+    "Shape",
+    "Filter",
+    "Mix",
+    "Repeats",
+    "Space",
+    "Loop level",
+];
+pub const SCENE_NAMES: [&str; 11] = NAMES;
+
+pub fn expression(target: usize, value: u8) -> Option<Message> {
+    let ids = [ACTIVITY, SHAPE, FILTER, MIX, REPEATS, SPACE, LOOP_LEVEL];
+    (value <= 127).then_some(())?;
+    Some(linear(*ids.get(target)?, value))
+}
+
+/// MIDI real-time timing clock (24 ticks per quarter); monotonic microseconds.
+/// Update once per beat, using the full interval to average jitter.
+#[derive(Default)]
+pub struct Tempo {
+    tap: Option<u64>,
+    first: Option<u64>,
+    pulses: u8,
+}
+
+impl Tempo {
+    pub fn reset_clock(&mut self) {
+        self.first = None;
+        self.pulses = 0;
+    }
+
+    pub fn tap(&mut self, time_us: u64) -> Option<f32> {
+        let old = self.tap.replace(time_us)?;
+        bpm(time_us.checked_sub(old)?)
+    }
+
+    pub fn pulse(&mut self, time_us: u64) -> Option<f32> {
+        let Some(first) = self.first else {
+            self.first = Some(time_us);
+            return None;
+        };
+        self.pulses += 1;
+        if self.pulses < 24 {
+            return None;
+        }
+        self.first = Some(time_us);
+        self.pulses = 0;
+        bpm(time_us.checked_sub(first)?)
+    }
+}
+
+fn bpm(micros: u64) -> Option<f32> {
+    if micros == 0 {
+        return None;
+    }
+    let tempo = 60_000_000.0 / micros as f32;
+    (40.0..=240.0).contains(&tempo).then_some(tempo)
+}
+
+pub const TEMPO_ID: u32 = BPM as u32;
+
+pub fn loop_burst(state: &crate::registry::State) -> bool {
+    state.get("loop_burst").is_some_and(|v| v >= 0.5)
 }

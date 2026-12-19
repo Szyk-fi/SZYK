@@ -1,6 +1,6 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{ActionItem, ControlItem, ShellWindow, StripItem, TileItem};
-use rove_device::worker::{Command, Snapshot, WorkerHandle};
+use rove_device::worker::{AfterimageCommand, Command, Snapshot, WorkerHandle};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -43,6 +43,18 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     match &s.app {
         Some(app) => {
             window.set_app_open(true);
+            window.set_effect_open(app.afterimage.is_some());
+            if let Some(fx) = &app.afterimage {
+                window.set_effect_scene(fx.scene as i32);
+                window.set_effect_variant(fx.variant as i32);
+                window.set_effect_status(format!("{} · {:.2} s", fx.phrase, fx.seconds).into());
+                window.set_effect_slot(i32::from(fx.slot));
+                window.set_effect_occupied(fx.occupied);
+                window.set_effect_copied(fx.copied);
+                window.set_effect_expression(i32::from(fx.expression));
+                window.set_effect_channel(i32::from(fx.channel));
+                window.set_effect_clock(fx.clock);
+            }
             window.set_app_title(app.title.as_str().into());
             window.set_pages(model(
                 app.pages
@@ -73,7 +85,10 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                     .collect(),
             ));
         }
-        None => window.set_app_open(false),
+        None => {
+            window.set_app_open(false);
+            window.set_effect_open(false);
+        }
     }
     let mut status = format!(
         "{device} · underruns {} · late {} · worst {} us",
@@ -131,6 +146,25 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     send!(on_action, |id: SharedString| Command::Action(
         id.to_string()
     ));
+    {
+        let w = Rc::clone(&worker);
+        window.on_effect_command(move |command, value| {
+            let Ok(value) = u8::try_from(value) else { return };
+            let command = match command.as_str() {
+                "select" => AfterimageCommand::Select(value),
+                "recall" => AfterimageCommand::Recall,
+                "copy" => AfterimageCommand::Copy,
+                "save" => AfterimageCommand::Save,
+                "transfer" => AfterimageCommand::Transfer,
+                "tap" => AfterimageCommand::Tap,
+                "expression" => AfterimageCommand::Expression(value),
+                "channel" => AfterimageCommand::Channel(value),
+                "clock" => AfterimageCommand::Clock(value != 0),
+                _ => return,
+            };
+            w.send(Command::Afterimage(command));
+        });
+    }
     send!(on_strip, |id: i32, level: f32, mute: bool, solo: bool| {
         Command::Strip {
             id: u64::try_from(id).unwrap_or(u64::MAX),
@@ -152,13 +186,25 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     // Pads remember the note they started, so an octave change while a pad
     // is held still releases the right note.
     let held_pads = Rc::new(RefCell::new([None::<u8>; 16]));
+    let effect_pads = Rc::new(RefCell::new([false; 16]));
     {
         let (w, notes, held) = (
             Rc::clone(&worker),
             Rc::clone(&note_for),
             Rc::clone(&held_pads),
         );
+        let effect = Rc::clone(&effect_pads);
+        let weak = window.as_weak();
         window.on_pad_down(move |index| {
+            if weak.upgrade().is_some_and(|win| win.get_effect_open()) {
+                if let Ok(index) = u8::try_from(index) {
+                    if let Some(cell) = effect.borrow_mut().get_mut(usize::from(index)) {
+                        *cell = true;
+                        w.send(Command::EffectPad { index, pressed: true });
+                    }
+                }
+                return;
+            }
             if let (Some(key), Some(slot)) = (notes(index), usize::try_from(index).ok()) {
                 if let Some(cell) = held.borrow_mut().get_mut(slot) {
                     *cell = Some(key);
@@ -169,7 +215,16 @@ pub fn run(worker: WorkerHandle, device: String) -> Result<(), String> {
     }
     {
         let (w, held) = (Rc::clone(&worker), Rc::clone(&held_pads));
+        let effect = Rc::clone(&effect_pads);
         window.on_pad_up(move |index| {
+            if let Ok(index) = u8::try_from(index) {
+                if let Some(cell) = effect.borrow_mut().get_mut(usize::from(index)) {
+                    if std::mem::take(cell) {
+                        w.send(Command::EffectPad { index, pressed: false });
+                        return;
+                    }
+                }
+            }
             let key = usize::try_from(index)
                 .ok()
                 .and_then(|i| held.borrow_mut().get_mut(i).and_then(Option::take));

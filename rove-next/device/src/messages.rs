@@ -28,6 +28,11 @@ pub enum Command {
         key: u8,
     },
     AllNotesOff,
+    MidiCc { channel: u8, number: u8, value: u8, time_us: u64 },
+    MidiProgram { channel: u8, program: u8 },
+    MidiRealtime { status: u8, time_us: u64 },
+    EffectPad { index: u8, pressed: bool },
+    Afterimage(AfterimageCommand),
     Strip {
         id: Id,
         level: f32,
@@ -36,6 +41,33 @@ pub enum Command {
     },
     Master(f32),
     Quit,
+}
+
+#[derive(Clone, Debug)]
+pub enum AfterimageCommand {
+    Select(u8),
+    Recall,
+    Copy,
+    Save,
+    Transfer,
+    Tap,
+    Expression(u8),
+    Channel(u8),
+    Clock(bool),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AfterimageView {
+    pub scene: usize,
+    pub variant: usize,
+    pub phrase: String,
+    pub seconds: f32,
+    pub slot: u8,
+    pub occupied: bool,
+    pub copied: bool,
+    pub expression: u8,
+    pub channel: u8,
+    pub clock: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -75,6 +107,7 @@ pub struct AppView {
     pub banks: usize,
     pub controls: Vec<ControlSlot>,
     pub actions: Vec<(String, String)>,
+    pub afterimage: Option<AfterimageView>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

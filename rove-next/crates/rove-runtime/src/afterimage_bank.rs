@@ -39,7 +39,12 @@ impl Preset {
             && self.settings.len() <= MAX_SETTINGS
             && self.audio.sample_rate == TARGET.sample_rate
             && self.audio.frames.len() <= MAX_FRAMES
-            && self.audio.frames.iter().flatten().all(|v| (-1.0..=1.0).contains(v))
+            && self
+                .audio
+                .frames
+                .iter()
+                .flatten()
+                .all(|v| (-1.0..=1.0).contains(v))
     }
 
     fn write(&self, out: &mut impl Write) -> Result<(), Error> {
@@ -78,7 +83,10 @@ impl Preset {
         let settings = String::from_utf8(settings).map_err(|_| Error::Format)?;
         let mut frames = Vec::with_capacity(frames_len);
         for _ in 0..frames_len {
-            let frame = [f32::from_bits(read_u32(input)?), f32::from_bits(read_u32(input)?)];
+            let frame = [
+                f32::from_bits(read_u32(input)?),
+                f32::from_bits(read_u32(input)?),
+            ];
             if frame.iter().any(|v| !(-1.0..=1.0).contains(v)) {
                 return Err(Error::Format);
             }
@@ -87,7 +95,13 @@ impl Preset {
         if input.read(&mut [0])? != 0 {
             return Err(Error::Format);
         }
-        Ok(Self { settings, audio: PhraseAudio { sample_rate, frames } })
+        Ok(Self {
+            settings,
+            audio: PhraseAudio {
+                sample_rate,
+                frames,
+            },
+        })
     }
 }
 
@@ -108,7 +122,9 @@ impl Bank {
         if !fs::symlink_metadata(root)?.file_type().is_dir() {
             return Err(Error::Format);
         }
-        Ok(Self { root: root.canonicalize()? })
+        Ok(Self {
+            root: root.canonicalize()?,
+        })
     }
 
     fn path(&self, slot: u8) -> Result<PathBuf, Error> {
@@ -131,7 +147,9 @@ impl Bank {
         if !self.occupied(slot)? {
             return Ok(None);
         }
-        Ok(Some(Preset::read(&mut BufReader::new(File::open(self.path(slot)?)?))?))
+        Ok(Some(Preset::read(&mut BufReader::new(File::open(
+            self.path(slot)?,
+        )?))?))
     }
 
     /// Explicit overwrite. A synchronized temporary file is atomically renamed
@@ -143,8 +161,15 @@ impl Bank {
             return Err(Error::Format);
         }
         let id = TEMP.fetch_add(1, Ordering::Relaxed);
-        let temp = self.root.join(format!(".phrase-{}-{id}.tmp", std::process::id()));
-        let mut out = BufWriter::new(OpenOptions::new().create_new(true).write(true).open(&temp)?);
+        let temp = self
+            .root
+            .join(format!(".phrase-{}-{id}.tmp", std::process::id()));
+        let mut out = BufWriter::new(
+            OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&temp)?,
+        );
         let result = (|| {
             preset.write(&mut out)?;
             out.flush()?;

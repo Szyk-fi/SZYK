@@ -162,3 +162,34 @@ fn the_worker_thread_feeds_a_real_time_consumer_without_underruns_once_running()
     assert!(new_underruns < 10, "{new_underruns} underruns in 0.5 s");
     handle.stop();
 }
+
+#[test]
+fn afterimage_pads_midi_and_user_slots_use_the_running_engine() {
+    use rove_device::messages::AfterimageCommand;
+    let mut opts = options("afterimage");
+    opts.start_app = Some(("rove_afterimage".into(), 1));
+    let mut worker = Worker::new(&opts).expect("worker");
+    worker.apply(Command::EffectPad { index: 12, pressed: true });
+    peak_of(&mut worker, 10);
+    worker.apply(Command::EffectPad { index: 3, pressed: true });
+    worker.apply(Command::MidiProgram { channel: 0, program: 8 });
+    worker.apply(Command::EffectPad { index: 13, pressed: true });
+    let view = worker.snapshot().app.expect("app").afterimage.expect("effect");
+    assert_eq!(view.phrase, "Playing");
+    assert!(view.seconds > 0.02);
+    worker.apply(Command::Afterimage(AfterimageCommand::Select(15)));
+    worker.apply(Command::Afterimage(AfterimageCommand::Save));
+    worker.apply(Command::Action("loop_6".into()));
+    assert_eq!(worker.snapshot().app.expect("app").afterimage.expect("effect").phrase, "Empty");
+    worker.apply(Command::MidiProgram { channel: 0, program: 59 });
+    let snap = worker.snapshot();
+    assert!(snap.error.is_none(), "{:?}", snap.error);
+    let view = snap.app.expect("app").afterimage.expect("effect");
+    assert_eq!(view.phrase, "Stopped");
+    assert!(view.occupied);
+    assert!(view.seconds > 0.02);
+    drop(worker);
+    let mut again = Worker::new(&opts).expect("reopen");
+    again.apply(Command::MidiProgram { channel: 0, program: 59 });
+    assert_eq!(again.snapshot().app.expect("app").afterimage.expect("effect").phrase, "Stopped");
+}

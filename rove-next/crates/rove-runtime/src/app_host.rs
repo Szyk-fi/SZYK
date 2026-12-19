@@ -283,7 +283,10 @@ impl Host {
         let ui = i.package.ui().ok_or(Error::NoAction)?;
         let candidate = ui.execute(action, &i.state).map_err(Error::Action)?;
         if i.state.descriptor().id == crate::afterimage_app::ID {
-            let command = matches!(action, "loop_1" | "loop_2" | "loop_3" | "loop_4" | "loop_5" | "loop_6");
+            let command = matches!(
+                action,
+                "loop_1" | "loop_2" | "loop_3" | "loop_4" | "loop_5" | "loop_6"
+            );
             return afterimage::apply_live(i, candidate, command);
         }
         if let Some(value) = crate::fm_app::factory_action_value(&i.state, &candidate) {

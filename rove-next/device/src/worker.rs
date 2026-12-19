@@ -1,7 +1,7 @@
 //! Render worker: the only owner of the persistent host on the device.
 pub use crate::handle::WorkerHandle;
 pub use crate::messages::*;
-use crate::{catalog, BLOCK};
+use crate::{afterimage, catalog, BLOCK};
 use rove_runtime::{
     app_host::{Host, Id},
     builtins,
@@ -32,6 +32,7 @@ pub struct Worker {
     host: Host,
     shell: Shell,
     held: [Option<Id>; 128],
+    afterimage: afterimage::Session,
     snapshot: Snapshot,
     error: Option<String>,
 }
@@ -60,6 +61,7 @@ impl Worker {
             host,
             shell: Shell::new(Orientation::Landscape),
             held: [None; 128],
+            afterimage: afterimage::Session::new(&options.store.join("afterimage-user"))?,
             snapshot: Snapshot::default(),
             error,
         };
@@ -147,7 +149,22 @@ impl Worker {
                 .snapshot(&self.host)
                 .and_then(|v| self.shell.action(&mut self.host, r, v.generation, &action))
                 .map_err(|e| format!("{e:?}")),
+            Command::Afterimage(command) => self.afterimage.command(&mut self.host, r, command),
+            Command::EffectPad { index, pressed } => self.afterimage.pad(&mut self.host, index, pressed),
+            Command::MidiCc { channel, number, value, time_us } =>
+                self.afterimage.cc(&mut self.host, r, channel, number, value, time_us),
+            Command::MidiProgram { channel, program } =>
+                self.afterimage.program(&mut self.host, r, channel, program),
+            Command::MidiRealtime { status, time_us } =>
+                self.afterimage.realtime(&mut self.host, status, time_us),
             Command::NoteOn { key, velocity } => match self.host.focus() {
+                Some(id) if self.host.is_afterimage(id) => {
+                    if (36..=51).contains(&key) && velocity > 0 {
+                        self.afterimage.pad(&mut self.host, key - 36, true)
+                    } else {
+                        Ok(())
+                    }
+                }
                 Some(id) if key < 128 && velocity > 0 => {
                     // A retrigger on another app releases the old owner first.
                     if let Some(old) = self.held[usize::from(key)].take() {
@@ -167,6 +184,9 @@ impl Worker {
                 _ => Ok(()),
             },
             Command::NoteOff { key } => {
+                if key == 48 {
+                    let _ = self.afterimage.release_burst(&mut self.host);
+                }
                 // Release goes to whichever app took the note on, even if
                 // focus moved while the pad was held.
                 if let Some(id) = self.held.get_mut(usize::from(key)).and_then(Option::take) {
@@ -176,7 +196,7 @@ impl Worker {
             }
             Command::AllNotesOff => {
                 self.release_held(None);
-                Ok(())
+                self.afterimage.release_burst(&mut self.host)
             }
             Command::Strip {
                 id,
@@ -251,6 +271,7 @@ impl Worker {
                     })
                     .collect(),
                 actions: v.actions.clone(),
+                afterimage: self.afterimage.view(&self.host, v.instance),
             }
         });
         self.snapshot.error = self.error.clone();

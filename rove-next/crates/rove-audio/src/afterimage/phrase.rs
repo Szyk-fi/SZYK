@@ -135,7 +135,11 @@ impl Phrase {
     pub fn import(&mut self, audio: &PhraseAudio, v: &Values) -> bool {
         if audio.sample_rate != self.rate
             || audio.frames.len() > self.base.len()
-            || audio.frames.iter().flatten().any(|x| !(-1.0..=1.0).contains(x))
+            || audio
+                .frames
+                .iter()
+                .flatten()
+                .any(|x| !(-1.0..=1.0).contains(x))
         {
             return false;
         }
