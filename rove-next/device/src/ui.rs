@@ -1585,11 +1585,11 @@ export component ShellWindow inherits Window {
                             y: 48px;
                             width: parent.width - 112px;
                             height: parent.height - 48px;
-                            content-width: mix-strips.length * 92px + 24px;
+                            content-width: mix-strips.length * 94px + 24px;
                             for st[i] in mix-strips: MixStrip {
-                                x: 12px + i * 92px;
+                                x: 12px + i * 94px;
                                 y: 10px;
-                                width: 86px;
+                                width: 88px;
                                 height: parent.height - 20px;
                                 s: st;
                                 level(v) => { root.mix(st.id, v * 1.5, st.mute, st.solo); }
