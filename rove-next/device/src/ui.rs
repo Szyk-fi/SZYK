@@ -31,7 +31,8 @@ export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
 export struct FootItem { label: string, bound: string, learning: bool }
 export struct ClipItem { status: int, position: float, queued: bool }
-export struct StudioItem { source: int, title: string, rig: string, hue: color, recorder: bool, clips: [ClipItem], writing: bool, lanes: int, level: float, mute: bool, solo: bool, peak: float }
+export struct ArpItem { on: bool, rate: int, mode: int, octaves: int, gate: float, hold: bool }
+export struct StudioItem { source: int, pads: bool, title: string, rig: string, hue: color, recorder: bool, clips: [ClipItem], writing: bool, lanes: int, level: float, mute: bool, solo: bool, peak: float }
 export struct StripItem { id: int, title: string, rig: string, hue: color, level: float, mute: bool, solo: bool, peak: float, first: bool }
 export struct LoopItem { status: string, position: float, length: string, can-undo: bool, level: float }
 
@@ -1113,10 +1114,15 @@ component ClockChip inherits Rectangle {
 // clock always in the corner.
 component MenuBar inherits Rectangle {
     in property <int> at;
+    // Which of the four modes this page belongs to: 0 rigs, 1 studio,
+    // 2 play, 3 system (-1 the main menu itself, no tabs).
+    in property <int> mode;
     in property <float> bpm;
     in property <int> bar;
     in property <int> beat;
     in property <string> note;
+    // What the pads play right now, always in sight.
+    in property <string> pads;
     callback go(int);
     height: 48px;
     background: Sig.black;
@@ -1127,14 +1133,27 @@ component MenuBar inherits Rectangle {
         padding-top: 2px;
         padding-bottom: 2px;
         spacing: 2px;
-        WordTab { label: "RIGS"; on: at == 0; clicked => { root.go(0); } }
-        WordTab { label: "ALL APPS"; on: at == 1; clicked => { root.go(1); } }
-        WordTab { label: "STUDIO"; on: at == 2; hue: Sig.red; clicked => { root.go(2); } }
-        WordTab { label: "MIX"; on: at == 3; clicked => { root.go(3); } }
-        WordTab { label: "SYSTEM"; on: at == 4; clicked => { root.go(4); } }
+        // ROVE is the way back to the four modes, from every page.
+        Rectangle {
+            width: 92px;
+            Text { x: 10px; height: parent.height; text: "ROVE"; color: mode < 0 ? Sig.white : Sig.label; font-family: Sig.wide; font-weight: 800; font-size: 16px; letter-spacing: 2px; vertical-alignment: center; }
+            if mode >= 0: Text { x: 70px; height: parent.height; text: "›"; color: Sig.idle; font-family: Sig.cond; font-size: 18px; vertical-alignment: center; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.go(-1); } }
+        }
+        if mode == 0: WordTab { label: "RIGS"; on: at == 0; clicked => { root.go(0); } }
+        if mode == 0: WordTab { label: "ALL APPS"; on: at == 1; clicked => { root.go(1); } }
+        if mode == 1: WordTab { label: "CLIPS"; on: at == 2; hue: Sig.red; clicked => { root.go(2); } }
+        if mode == 2: WordTab { label: "PLAY"; on: at == 5; hue: rgb(198, 255, 26); clicked => { root.go(5); } }
+        if mode >= 0 && mode <= 2: WordTab { label: "MIX"; on: at == 3; clicked => { root.go(3); } }
+        if mode == 3: WordTab { label: "SYSTEM"; on: at == 4; clicked => { root.go(4); } }
         Rectangle { horizontal-stretch: 1; }
-        for n in [note]: Text { width: 150px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+        for n in [note]: Text { width: 120px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
         Rectangle { width: 12px; }
+        Rectangle {
+            width: 150px;
+            for i in 4: Rectangle { x: mod(i, 2) * 7px; y: (parent.height - 13px) / 2 + floor(i / 2) * 7px; width: 6px; height: 6px; background: Sig.white; }
+            for p in [pads]: Text { x: 20px; width: parent.width - 20px; height: parent.height; text: p; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        }
         ClockChip { bpm: bpm; bar: bar; beat: beat; }
     }
 }
@@ -1153,20 +1172,24 @@ component ClipCell inherits Rectangle {
     background: c.status == 2 ? hue.with-alpha(ta.pressed ? 0.35 : 0.22) : (c.status >= 3 ? Sig.red.with-alpha(0.28) : (ta.pressed ? Sig.line : Sig.well));
     border-width: c.queued ? (blink ? 2px : 0px) : (c.status == 0 ? 1px : 1.5px);
     border-color: c.queued ? tint : (c.status == 0 ? Sig.line : tint);
+    // Small enough for eight in a row: the state is a word only while it
+    // records or waits; otherwise a shape (dot empty, square stopped,
+    // triangle playing).
     Text {
-        x: 10px;
-        y: 8px;
-        text: c.queued && c.status == 0 ? "REC NEXT BAR" : c.status == 0 ? "REC" : c.status == 1 ? "STOPPED" : c.status == 2 ? "PLAYING" : c.status == 3 ? "RECORDING" : "OVERDUB";
-        color: c.status == 0 && !c.queued ? Sig.idle : (c.status >= 3 ? Sig.white : tint);
+        x: 8px;
+        y: 6px;
+        text: c.queued ? "NEXT" : c.status == 3 ? "REC" : c.status == 4 ? "DUB" : "";
+        color: c.status >= 3 ? Sig.white : tint;
         font-family: Sig.cond;
         font-weight: 600;
         font-size: 12px;
         letter-spacing: 1px;
     }
-    Text { x: parent.width - 22px; y: 8px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
-    if c.status == 1: Rectangle { x: 10px; y: parent.height - 22px; width: 10px; height: 10px; background: hue; }
+    Text { x: parent.width - 18px; y: 6px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
+    if c.status == 0 && !c.queued: Rectangle { x: 8px; y: parent.height - 22px; width: 10px; height: 10px; border-radius: 5px; border-width: 1.5px; border-color: Sig.idle; }
+    if c.status == 1: Rectangle { x: 8px; y: parent.height - 22px; width: 10px; height: 10px; background: hue; }
     if c.status == 2 || c.status == 4: Path {
-        x: 10px;
+        x: 8px;
         y: parent.height - 24px;
         width: 12px;
         height: 14px;
@@ -1285,7 +1308,7 @@ export component ShellWindow inherits Window {
     in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 7;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj, 7 stage, 8 session
+    in-out property <int> screen: 11;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj, 7 rigs, 8 rig, 9 studio, 10 mix, 11 main menu, 12 play
     // Stage and Session
     in property <[RigItem]> rigs;
     in property <[StudioItem]> studio-rows;
@@ -1298,6 +1321,22 @@ export component ShellWindow inherits Window {
     in property <bool> tempo-locked;
     // What a clip tap does: 0 record/play/overdub, 1 undo, 2 clear.
     in-out property <int> clip-mode: 0;
+    // The mode the pages belong to: 0 rigs, 1 studio, 2 play, 3 system.
+    in-out property <int> main-mode: 0;
+    // When clips land: 0 next bar, 1 next beat, 2 now.
+    in property <int> studio-launch: 0;
+    // Pads launch clips: a 4x4 window, its top-left at this row and clip.
+    in-out property <bool> launch-pads;
+    in-out property <int> pad-row: 0;
+    in-out property <int> pad-clip: 0;
+    // PLAY: every instrument, the one the pads play and its arpeggiator.
+    in property <[ModuleItem]> play-rows;
+    in property <ModuleItem> play-cur;
+    in property <bool> play-has-cur;
+    in property <ArpItem> arp;
+    callback launch(int);
+    callback studio-pads(bool, int, int);
+    callback arp-set(int, ArpItem);
     callback tempo(float);
     callback bars(int);
     callback click(bool);
@@ -1335,6 +1374,7 @@ export component ShellWindow inherits Window {
     callback unlink-mod(int, string);
     callback depth(int, string, float);
     callback pads(int, bool);
+    callback play-pads(int);
     callback mix(int, float, bool, bool);
     callback macro(int, int, float);
     callback save-set(string);
@@ -1403,21 +1443,37 @@ export component ShellWindow inherits Window {
             root.select(m.id);
         }
     }
+    // HOME goes back to the page the mode starts on.
     function go-home() {
         root.enter-rig(-1);
-        screen = 7;
+        if (main-mode == 1) { screen = 9; }
+        else if (main-mode == 2) { screen = 12; }
+        else { screen = 7; }
     }
-    // The top menu: 0 rigs, 1 all apps, 2 studio, 3 mix, 4 system.
+    // The four modes on the main menu.
+    function door(m: int) {
+        main-mode = m;
+        if (m == 0) { menu(0); }
+        else if (m == 1) { menu(2); }
+        else if (m == 2) { menu(5); }
+        else { menu(4); }
+    }
+    // The top menu: -1 main menu, 0 rigs, 1 all apps, 2 clips, 3 mix,
+    // 4 system, 5 play.
     function menu(i: int) {
-        if (i == 0) { home-pane = 0; go-home(); }
-        else if (i == 1) { home-pane = 1; root.filter(); go-home(); }
+        // The pads go back to playing when you leave the clips.
+        if (launch-pads && i != 2) { launch-pads = false; root.studio-pads(false, pad-row, pad-clip); }
+        if (i == -1) { root.enter-rig(-1); screen = 11; }
+        else if (i == 0) { home-pane = 0; root.enter-rig(-1); screen = 7; }
+        else if (i == 1) { home-pane = 1; root.filter(); root.enter-rig(-1); screen = 7; }
+        else if (i == 5) { root.enter-rig(-1); screen = 12; }
         else if (i == 2) { root.enter-rig(-1); screen = 9; }
         else if (i == 3) { root.enter-rig(-1); screen = 10; }
         else { screen = 5; }
     }
     function open-rig(r: RigItem) {
         root.enter-rig(r.id);
-        if (r.single && r.first >= 0) { root.select(r.first); screen = 2; }
+        if (r.single && r.first >= 0) { root.select(r.first); root.play-pads(r.first); screen = 2; }
         else if (r.patch) { view-mode = 0; screen = 1; }
         else { screen = 8; }
     }
@@ -1441,7 +1497,7 @@ export component ShellWindow inherits Window {
                 else if (link-from >= 0) { link-from = -1; }
                 else if (screen == 2 && in-rig && !cur-rig.single) { open-rig(cur-rig); }
                 else if (screen == 8 || screen == 1 || screen == 2) { go-home(); }
-                else { screen = 7; }
+                else { menu(-1); }
                 return accept;
             }
             if (e.text == "z" || e.text == "x") { shift-octave(e.text == "z" ? -1 : 1); return accept; }
@@ -1498,10 +1554,10 @@ export component ShellWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
 
-                    // STUDIO: a row per instrument, four clips each, all on one clock.
+                    // STUDIO: a row per instrument, eight clips each, all on one clock.
                     if screen == 9: Rectangle {
                         background: Sig.black;
-                        MenuBar { y: 0; at: 2; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: status; go(i) => { menu(i); } }
+                        MenuBar { y: 0; at: 2; mode: main-mode; pads: launch-pads ? "CLIPS" : pads-play; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: status; go(i) => { menu(i); } }
                         Rectangle {
                             y: 48px;
                             height: 64px;
@@ -1509,25 +1565,54 @@ export component ShellWindow inherits Window {
                             HorizontalLayout {
                                 padding-left: 12px;
                                 padding-right: 12px;
-                                padding-top: 10px;
-                                padding-bottom: 10px;
-                                spacing: 6px;
-                                Brk { width: 44px; label: "−"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm - 1); } }
-                                Rectangle {
-                                    width: 84px;
-                                    Text { y: 0; width: parent.width; height: 28px; text: round(studio-bpm); color: tempo-locked ? Sig.label : Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 24px; horizontal-alignment: center; }
-                                    Text { y: 28px; width: parent.width; text: tempo-locked ? "BPM · LOCKED" : "BPM"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; horizontal-alignment: center; }
+                                padding-top: 2px;
+                                padding-bottom: 2px;
+                                spacing: 14px;
+                                VerticalLayout {
+                                    Text { height: 14px; text: tempo-locked ? "TEMPO · LOCKED" : "TEMPO"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                    HorizontalLayout {
+                                        Brk { width: 44px; label: "−"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm - 1); } }
+                                        Text { width: 60px; text: round(studio-bpm); color: tempo-locked ? Sig.label : Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                                        Brk { width: 44px; label: "+"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm + 1); } }
+                                    }
                                 }
-                                Brk { width: 44px; label: "+"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm + 1); } }
-                                Rectangle { width: 12px; }
-                                Text { text: "TAKE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
-                                for l in [1, 2, 4, 8]: WordTab { label: l + (l == 1 ? " BAR" : " BARS"); on: studio-bars == l; hue: Sig.red; clicked => { root.bars(l); } }
+                                VerticalLayout {
+                                    Text { height: 14px; text: "TAKE · BARS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                    HorizontalLayout {
+                                        for l in [1, 2, 4, 8]: WordTab { label: l; on: studio-bars == l; hue: Sig.red; clicked => { root.bars(l); } }
+                                    }
+                                }
+                                VerticalLayout {
+                                    Text { height: 14px; text: "LAUNCH ON"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                    HorizontalLayout {
+                                        WordTab { label: "BAR"; on: studio-launch == 0; clicked => { root.launch(0); } }
+                                        WordTab { label: "BEAT"; on: studio-launch == 1; clicked => { root.launch(1); } }
+                                        WordTab { label: "NOW"; on: studio-launch == 2; clicked => { root.launch(2); } }
+                                    }
+                                }
+                                VerticalLayout {
+                                    Text { height: 14px; text: "A TAP"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                    HorizontalLayout {
+                                        WordTab { label: "PLAYS"; on: clip-mode == 0; clicked => { clip-mode = 0; } }
+                                        WordTab { label: "UNDOES"; on: clip-mode == 1; hue: Sig.amber; clicked => { clip-mode = 1; } }
+                                        WordTab { label: "CLEARS"; on: clip-mode == 2; hue: Sig.red; clicked => { clip-mode = 2; } }
+                                    }
+                                }
                                 Rectangle { horizontal-stretch: 1; }
-                                Text { text: "TAP"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
-                                WordTab { label: "PLAY"; on: clip-mode == 0; clicked => { clip-mode = 0; } }
-                                WordTab { label: "UNDO"; on: clip-mode == 1; hue: Sig.amber; clicked => { clip-mode = 1; } }
-                                WordTab { label: "CLEAR"; on: clip-mode == 2; hue: Sig.red; clicked => { clip-mode = 2; } }
-                                Brk { width: 72px; label: "CLICK"; on: studio-click; clicked => { root.click(!studio-click); } }
+                                Brk { y: 10px; width: 64px; height: 44px; label: "CLICK"; on: studio-click; clicked => { root.click(!studio-click); } }
+                                Brk {
+                                    y: 10px;
+                                    width: 84px;
+                                    height: 44px;
+                                    label: "PADS";
+                                    sub: launch-pads ? "LAUNCH CLIPS" : "PLAY NOTES";
+                                    on: launch-pads;
+                                    clicked => {
+                                        launch-pads = !launch-pads;
+                                        pad-row = min(pad-row, max(studio-rows.length - 1, 0));
+                                        root.studio-pads(launch-pads, pad-row, pad-clip);
+                                    }
+                                }
                             }
                         }
                         if studio-rows.length == 0: VerticalLayout {
@@ -1537,9 +1622,10 @@ export component ShellWindow inherits Window {
                             spacing: 8px;
                             alignment: start;
                             Text { text: "NO INSTRUMENTS YET"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
-                            Text { text: "Add a synth or a drum machine from ALL APPS or a rig. Each one gets a row here with four clips."; color: Sig.label; font-family: Sig.cond; font-size: 14px; wrap: word-wrap; }
+                            Text { text: "Add a synth or a drum machine from RIGS or ALL APPS. Each one gets a row here with eight clips."; color: Sig.label; font-family: Sig.cond; font-size: 14px; wrap: word-wrap; }
                         }
                         Flickable {
+                            x: 0;
                             y: 112px;
                             height: parent.height - 168px;
                             content-height: studio-rows.length * 76px + 8px;
@@ -1548,12 +1634,34 @@ export component ShellWindow inherits Window {
                                 height: 72px;
                                 Rectangle { x: 12px; y: 6px; width: 4px; height: 60px; background: r.hue; }
                                 Rectangle { x: 12px; y: 6px + 60px * (1 - min(r.peak, 1)); width: 4px; height: 60px * min(r.peak, 1); background: r.mute ? Sig.idle : Sig.white; }
-                                Text { x: 26px; y: 10px; width: 166px; text: r.title; color: r.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
-                                Text { x: 26px; y: 36px; width: 166px; text: r.rig + (r.lanes > 0 ? " · " + r.lanes + " WRITTEN" : ""); color: r.lanes > 0 ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
-                                for c[j] in r.clips: ClipCell {
-                                    x: 200px + j * 114px;
+                                // The name: tap it and the pads play this instrument
+                                // (or, launching clips, move the pads' window here).
+                                Rectangle {
+                                    x: 20px;
                                     y: 6px;
-                                    width: 106px;
+                                    width: 138px;
+                                    height: 60px;
+                                    background: name-ta.pressed ? Sig.line : transparent;
+                                    Text { x: 6px; y: 4px; width: parent.width - 12px; text: r.title; color: r.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
+                                    Text { x: 6px; y: 24px; width: parent.width - 12px; text: r.rig + (r.lanes > 0 ? " · " + r.lanes + " WRITTEN" : ""); color: r.lanes > 0 ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+                                    if r.pads && !launch-pads: Rectangle {
+                                        x: 6px;
+                                        y: 42px;
+                                        for k in 4: Rectangle { x: mod(k, 2) * 6px; y: floor(k / 2) * 6px; width: 5px; height: 5px; background: Sig.white; }
+                                        Text { x: 18px; y: -2px; text: "ON THE PADS"; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
+                                    }
+                                    name-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            if (launch-pads) { pad-row = i; root.studio-pads(true, pad-row, pad-clip); }
+                                            else { root.play-pads(r.source); }
+                                        }
+                                    }
+                                }
+                                for c[j] in r.clips: ClipCell {
+                                    x: 164px + j * 66px;
+                                    y: 6px;
+                                    width: 62px;
                                     height: 60px;
                                     c: c;
                                     hue: r.hue;
@@ -1561,25 +1669,148 @@ export component ShellWindow inherits Window {
                                     blink: mod(studio-beat, 2) == 0;
                                     pressed => { root.clip-pressed(r.source, j, clip-mode); }
                                 }
-                                Brk { x: 660px; y: 14px; width: 84px; height: 44px; label: "WRITE"; hue: Sig.amber; on: r.writing; clicked => { root.write(r.source, !r.writing); } }
-                                if r.lanes > 0: Brk { x: 750px; y: 14px; width: 60px; height: 44px; label: "ERASE"; hue: Sig.amber; clicked => { root.clear-write(r.source); } }
-                                MuteSolo { x: 820px; y: 14px; mute: r.mute; solo: r.solo; mute-clicked => { root.mix(r.source, r.level, !r.mute, r.solo); } solo-clicked => { root.mix(r.source, r.level, r.mute, !r.solo); } }
+                                Brk { x: 694px; y: 14px; width: 70px; height: 44px; label: "WRITE"; hue: Sig.amber; on: r.writing; clicked => { root.write(r.source, !r.writing); } }
+                                if r.lanes > 0: Brk { x: 768px; y: 14px; width: 52px; height: 44px; label: "ERASE"; hue: Sig.amber; clicked => { root.clear-write(r.source); } }
+                                MuteSolo { x: 832px; y: 14px; mute: r.mute; solo: r.solo; mute-clicked => { root.mix(r.source, r.level, !r.mute, r.solo); } solo-clicked => { root.mix(r.source, r.level, r.mute, !r.solo); } }
+                            }
+                            // Where the pads are on the clip grid while they launch clips.
+                            if launch-pads && studio-rows.length > 0: Rectangle {
+                                x: 162px + pad-clip * 66px;
+                                y: 8px + pad-row * 76px;
+                                width: 4 * 66px;
+                                height: min(4, studio-rows.length - pad-row) * 76px - 12px;
+                                border-width: 2px;
+                                border-color: Sig.white;
                             }
                         }
                         Rectangle {
                             y: parent.height - 56px;
                             height: 56px;
                             Rectangle { y: 0; height: 1px; background: Sig.line; }
-                            Text { x: 26px; y: 0; height: parent.height; text: "SCENES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
-                            for j in 4: Brk { x: 200px + j * 114px; y: 6px; width: 106px; height: 44px; label: "PLAY ALL " + (j + 1); clicked => { root.scene(j); } }
-                            Brk { x: 660px; y: 6px; width: 150px; height: 44px; label: "STOP ALL"; hue: Sig.red; clicked => { root.scene(-1); } }
+                            if !launch-pads: Text { x: 26px; y: 0; height: parent.height; text: "SCENES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                            // Launching clips, move the pads' window between clips 1-4 and 5-8.
+                            if launch-pads: Brk { x: 20px; y: 6px; width: 66px; height: 44px; label: "1-4"; on: pad-clip == 0; clicked => { pad-clip = 0; root.studio-pads(true, pad-row, pad-clip); } }
+                            if launch-pads: Brk { x: 92px; y: 6px; width: 66px; height: 44px; label: "5-8"; on: pad-clip == 4; clicked => { pad-clip = 4; root.studio-pads(true, pad-row, pad-clip); } }
+                            for j in 8: Brk { x: 164px + j * 66px; y: 6px; width: 62px; height: 44px; label: "SCENE"; sub: j + 1; clicked => { root.scene(j); } }
+                            Brk { x: 694px; y: 6px; width: 126px; height: 44px; label: "STOP ALL"; hue: Sig.red; clicked => { root.scene(-1); } }
+                        }
+                    }
+
+                    // MAIN MENU: the four modes.
+                    if screen == 11: Rectangle {
+                        background: Sig.black;
+                        MenuBar { y: 0; at: -1; mode: -1; pads: pads-play; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: status; go(i) => { menu(i); } }
+                        for d[k] in [
+                            { name: "STUDIO", mode: 1, hue: Sig.red, about: "Loop what you play. Record every instrument and drum machine into clips on one clock, launch them in scenes, write control moves on the fly.", now: studio-rows.length + " INSTRUMENTS" },
+                            { name: "PLAY", mode: 2, hue: rgb(198, 255, 26), about: "Just play. Pick any loaded instrument, the pads play it, with an arpeggiator on the clock.", now: play-rows.length + " INSTRUMENTS" },
+                            { name: "RIGS", mode: 0, hue: Sig.white, about: "Build. Rigs of apps as chains or as a modular patch, and every app on the device to add.", now: rigs.length + " RIGS · " + modules.length + " APPS" },
+                            { name: "SYSTEM", mode: 3, hue: Sig.label, about: "Audio in and out, MIDI, pedals and the device.", now: input-device == "" ? "AUDIO · MIDI · PEDALS" : input-device },
+                        ]: Brk {
+                            x: 16px + k * 236px;
+                            y: 64px;
+                            width: 224px;
+                            height: parent.height - 84px;
+                            hue: d.hue;
+                            clicked => { door(d.mode); }
+                            Rectangle { x: 18px; y: 22px; width: 36px; height: 4px; background: d.hue; }
+                            Text { x: 18px; y: 40px; text: d.name; color: d.hue; font-family: Sig.wide; font-weight: 800; font-size: 26px; }
+                            Text { x: 18px; y: 86px; width: parent.width - 36px; text: d.about; color: Sig.white; font-family: Sig.cond; font-size: 14px; wrap: word-wrap; }
+                            Text { x: 18px; y: parent.height - 36px; width: parent.width - 36px; text: d.now; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; overflow: elide; }
+                        }
+                    }
+
+                    // PLAY: the loaded instruments one at a time, on the pads.
+                    if screen == 12: Rectangle {
+                        background: Sig.black;
+                        MenuBar { y: 0; at: 5; mode: main-mode; pads: pads-play; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: play-rows.length + " INSTRUMENTS"; go(i) => { menu(i); } }
+                        if play-rows.length == 0: VerticalLayout {
+                            y: 48px;
+                            height: parent.height - 48px;
+                            padding: 32px;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: "NO INSTRUMENTS LOADED"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
+                            Text { text: "Load a synth or a drum machine from RIGS or ALL APPS and it shows up here to play."; color: Sig.label; font-family: Sig.cond; font-size: 14px; wrap: word-wrap; }
+                        }
+                        Flickable {
+                            x: 0;
+                            y: 48px;
+                            width: 330px;
+                            height: parent.height - 48px;
+                            content-height: play-rows.length * 64px + 16px;
+                            for m[i] in play-rows: Rectangle {
+                                x: 12px;
+                                y: 8px + i * 64px;
+                                width: 306px;
+                                height: 58px;
+                                background: m.pads ? Sig.well : (row-ta.pressed ? Sig.line : transparent);
+                                Rectangle { x: 0; y: 0; width: 4px; height: parent.height; background: m.hue; }
+                                Text { x: 16px; y: 8px; width: parent.width - 28px; text: m.title; color: m.pads ? m.hue : Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
+                                Text { x: 16px; y: 32px; width: parent.width - 28px; text: m.pads ? "ON THE PADS" : "TAP TO PLAY"; color: m.pads ? Sig.white : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                row-ta := TouchArea { mouse-cursor: pointer; clicked => { root.play-pads(m.id); } }
+                            }
+                        }
+                        Rectangle { x: 330px; y: 48px; width: 1px; height: parent.height - 48px; background: Sig.line; }
+                        if play-has-cur: Rectangle {
+                            x: 346px;
+                            y: 48px;
+                            width: parent.width - 358px;
+                            height: parent.height - 48px;
+                            Text { x: 0; y: 12px; width: parent.width - 150px; text: play-cur.title; color: play-cur.hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; overflow: elide; }
+                            Brk { x: parent.width - 140px; y: 8px; width: 140px; height: 44px; label: "OPEN FULL APP"; clicked => { root.select(play-cur.id); screen = 2; } }
+                            for c[i] in play-cur.macros: ArcKnob {
+                                visible: i < 4;
+                                x: i * 146px;
+                                y: 64px;
+                                width: 136px;
+                                height: 130px;
+                                item: c;
+                                hue: play-cur.hue;
+                                changed(v) => { root.macro(play-cur.id, i, v); }
+                            }
+                            Rectangle { x: 0; y: 206px; width: parent.width; height: 1px; background: Sig.line; }
+                            Brk { x: 0; y: 222px; width: 84px; height: 44px; label: "ARP"; sub: arp.on ? "ON" : "OFF"; hue: rgb(198, 255, 26); on: arp.on; clicked => { root.arp-set(play-cur.id, { on: !arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+                            Brk { x: 92px; y: 222px; width: 84px; height: 44px; label: "HOLD"; on: arp.hold; clicked => { root.arp-set(play-cur.id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: !arp.hold }); } }
+                            VerticalLayout {
+                                x: 200px;
+                                y: 208px;
+                                Text { height: 14px; text: "RATE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                HorizontalLayout {
+                                    for n[k] in ["1/4", "1/8", "1/16", "1/32"]: WordTab { label: n; on: arp.rate == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(play-cur.id, { on: arp.on, rate: k, mode: arp.mode, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+                                }
+                            }
+                            VerticalLayout {
+                                x: 0;
+                                y: 284px;
+                                Text { height: 14px; text: "ORDER"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                HorizontalLayout {
+                                    for n[k] in ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"]: WordTab { label: n; on: arp.mode == k; hue: rgb(198, 255, 26); clicked => { root.arp-set(play-cur.id, { on: arp.on, rate: arp.rate, mode: k, octaves: arp.octaves, gate: arp.gate, hold: arp.hold }); } }
+                                }
+                            }
+                            VerticalLayout {
+                                x: 0;
+                                y: 360px;
+                                Text { height: 14px; text: "OCTAVES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                HorizontalLayout {
+                                    for n in [1, 2, 3]: WordTab { label: n; on: arp.octaves == n; hue: rgb(198, 255, 26); clicked => { root.arp-set(play-cur.id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: n, gate: arp.gate, hold: arp.hold }); } }
+                                }
+                            }
+                            VerticalLayout {
+                                x: 200px;
+                                y: 360px;
+                                Text { height: 14px; text: "GATE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+                                HorizontalLayout {
+                                    for g in [25, 50, 75, 100]: WordTab { label: g + "%"; on: round(arp.gate * 100) == g; hue: rgb(198, 255, 26); clicked => { root.arp-set(play-cur.id, { on: arp.on, rate: arp.rate, mode: arp.mode, octaves: arp.octaves, gate: g / 100, hold: arp.hold }); } }
+                                }
+                            }
+                            Text { x: 0; y: parent.height - 30px; width: parent.width; text: arp.on ? "Hold pads: the arpeggio plays them on the studio clock, " + round(studio-bpm) + " BPM." : "The pads play this instrument. Switch ARP on to arpeggiate what you hold."; color: Sig.label; font-family: Sig.cond; font-size: 13px; overflow: elide; }
                         }
                     }
 
                     // MIX: every channel, grouped by rig, and the master.
                     if screen == 10: Rectangle {
                         background: Sig.black;
-                        MenuBar { y: 0; at: 3; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: mix-strips.length + " CHANNELS"; go(i) => { menu(i); } }
+                        MenuBar { y: 0; at: 3; mode: main-mode; pads: pads-play; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: mix-strips.length + " CHANNELS"; go(i) => { menu(i); } }
                         Flickable {
                             x: 0;
                             y: 48px;
@@ -1615,6 +1846,8 @@ export component ShellWindow inherits Window {
                         MenuBar {
                             y: 0;
                             at: home-pane;
+                            mode: main-mode;
+                            pads: pads-play;
                             bpm: studio-bpm;
                             bar: studio-bar;
                             beat: studio-beat;
@@ -1760,7 +1993,7 @@ export component ShellWindow inherits Window {
                                         x: 0;
                                         y: 0;
                                         m: c;
-                                        open => { root.select(c.id); screen = 2; }
+                                        open => { root.select(c.id); root.play-pads(c.id); screen = 2; }
                                         set(i, v) => { root.macro(c.id, i, v); }
                                         mute => { root.mix(c.id, c.level, !c.mute, c.solo); }
                                         solo => { root.mix(c.id, c.level, c.mute, !c.solo); }
@@ -1794,7 +2027,7 @@ export component ShellWindow inherits Window {
                                 Crumbs { rig: in-rig && !cur-rig.single ? cur-rig.name : ""; app: app-title; hue: sel.hue; home => { go-home(); } rig-clicked => { open-rig(cur-rig); } }
                                 Rectangle { horizontal-stretch: 1; }
                                 if banks > 1: Brk { width: 100px; label: "BANK " + (bank + 1) + "/" + banks; hue: sel.hue; clicked => { root.bank-selected(Math.mod(bank + 1, banks)); } }
-                                Brk { width: 70px; label: "PADS"; hue: sel.hue; on: sel.pads; clicked => { root.pads(sel.id, !sel.pads); } }
+                                Brk { width: 70px; label: "PADS"; hue: sel.hue; on: sel.pads; clicked => { if (sel.pads) { root.pads(sel.id, false); } else { root.play-pads(sel.id); } } }
                                 MuteSolo { mute: sel.mute; solo: sel.solo; mute-clicked => { root.mix(sel.id, sel.level, !sel.mute, sel.solo); } solo-clicked => { root.mix(sel.id, sel.level, sel.mute, !sel.solo); } }
                             }
                             Text { x: 16px; y: 52px; width: 520px; text: app-title; color: sel.hue; font-family: Sig.wide; font-weight: 800; font-size: 38px; overflow: elide; }
@@ -2327,7 +2560,7 @@ export component ShellWindow inherits Window {
                         }
                     }
 
-                    if screen == 5: MenuBar { y: 0; at: 4; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: "AUDIO · MIDI · PEDALS"; go(i) => { menu(i); } }
+                    if screen == 5: MenuBar { y: 0; at: 4; mode: main-mode; pads: pads-play; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: "AUDIO · MIDI · PEDALS"; go(i) => { menu(i); } }
                     if screen == 5: HorizontalLayout {
                         y: 48px;
                         height: parent.height - 48px;

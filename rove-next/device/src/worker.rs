@@ -55,7 +55,24 @@ pub struct Worker {
     dj_lit: Vec<u8>,
     clock: crate::studio::Clock,
     writer: crate::studio::Writer,
+    /// Arpeggiators by app: keys for an app whose arpeggiator is on go here
+    /// instead of to the app.
+    arps: Vec<(Id, crate::arp::Arp)>,
+    arp_out: Vec<crate::arp::Out>,
     error: Option<String>,
+}
+
+/// Switch a key off for `id`: into its arpeggiator when that is on.
+fn key_off(host: &mut Host, arps: &mut [(Id, crate::arp::Arp)], id: Id, key: u8) {
+    if id == Id::MAX {
+        return;
+    }
+    match arps.iter_mut().find(|a| a.0 == id && a.1.settings().on) {
+        Some((_, arp)) => arp.release(key),
+        None => {
+            let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+        }
+    }
 }
 
 impl Worker {
@@ -93,6 +110,8 @@ impl Worker {
             dj_lit: Vec::with_capacity(16),
             clock: crate::studio::Clock::default(),
             writer: crate::studio::Writer::default(),
+            arps: Vec::new(),
+            arp_out: Vec::with_capacity(8),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
@@ -151,12 +170,10 @@ impl Worker {
     }
 
     fn release_held(&mut self, only: Option<Id>) {
-        let host = &mut self.host;
+        let (host, arps) = (&mut self.host, &mut self.arps);
         self.held.retain(|&(key, id)| {
             if only.is_none_or(|o| o == id) {
-                if id != Id::MAX {
-                    let _ = host.note(id, NoteEvent::Off { channel: 0, key });
-                }
+                key_off(host, arps, id, key);
                 false
             } else {
                 true
@@ -215,6 +232,26 @@ impl Worker {
             self.dj_lit.push(key);
             return result;
         }
+        if let Some(pads) = self.snapshot.launch_pads {
+            self.dj_lit.push(key);
+            let Some(index) = crate::dj_pads::index(key, pads.base) else {
+                return Ok(());
+            };
+            let rows = crate::studio::view(&self.host, &self.space, &self.clock, &self.writer).rows;
+            let Some((source, clip)) = crate::studio::launch_target(&rows, pads, index) else {
+                return Ok(());
+            };
+            let (host, r, store) = (&mut self.host, &self.registry, &self.store);
+            let rec = crate::studio::ensure_recorder(host, r, store, &mut self.space, source)?;
+            return crate::studio::act(
+                host,
+                r,
+                &self.clock,
+                rec,
+                clip,
+                crate::studio::ClipAction::Press,
+            );
+        }
         // A retrigger releases the key's previous owners first.
         let stale: Vec<Id> = self
             .held
@@ -223,7 +260,7 @@ impl Worker {
             .map(|h| h.1)
             .collect();
         for id in stale {
-            let _ = self.host.note(id, NoteEvent::Off { channel: 0, key });
+            key_off(&mut self.host, &mut self.arps, id, key);
         }
         self.held.retain(|h| h.0 != key);
         let event = NoteEvent::On {
@@ -235,6 +272,15 @@ impl Worker {
         let mut result = Ok(());
         for id in players {
             if crate::space::kind(&self.host, id) == Some(crate::space::Kind::Modulator) {
+                continue;
+            }
+            if let Some((_, arp)) = self
+                .arps
+                .iter_mut()
+                .find(|a| a.0 == id && a.1.settings().on)
+            {
+                arp.press(key, velocity.min(127));
+                self.held.push((key, id));
                 continue;
             }
             match self.host.note(id, event) {
@@ -399,6 +445,14 @@ impl Worker {
                 }
                 self.space.set_pads(id, on)?;
             }
+            Command::PlayPads(id) => {
+                let others: Vec<Id> = self.space.players().filter(|&p| p != id).collect();
+                if self.space.play_only(host, id)? {
+                    for other in others {
+                        self.release_held(Some(other));
+                    }
+                }
+            }
             Command::Mix {
                 id,
                 level,
@@ -453,6 +507,42 @@ impl Worker {
                 self.clock.bars = bars;
             }
             Command::Click(on) => self.clock.click = on,
+            Command::Launch(when) => {
+                if when > 2 {
+                    return Err("launch is next bar, next beat or now".into());
+                }
+                self.clock.launch = when;
+            }
+            Command::Arp { app, settings } => {
+                if crate::space::kind(host, app) != Some(crate::space::Kind::Sound) {
+                    return Err("an arpeggiator plays an instrument".into());
+                }
+                if !settings.valid() {
+                    return Err("arpeggiator: rate, mode, 1-3 octaves, gate 5-100 %".into());
+                }
+                let was_on = self.arps.iter().any(|a| a.0 == app && a.1.settings().on);
+                if was_on != settings.on {
+                    // Keys held now were routed the old way: let them go
+                    // that way before switching.
+                    self.release_held(Some(app));
+                }
+                let host = &mut self.host;
+                match self.arps.iter_mut().find(|a| a.0 == app) {
+                    Some((_, arp)) => {
+                        if !settings.on {
+                            if let Some(crate::arp::Out::Off { key }) = arp.stop() {
+                                let _ = host.note(app, NoteEvent::Off { channel: 0, key });
+                            }
+                        }
+                        arp.set(settings);
+                    }
+                    None => self.arps.push((app, crate::arp::Arp::new(settings))),
+                }
+            }
+            Command::LaunchPads(pads) => {
+                self.release_held(None);
+                self.snapshot.launch_pads = pads;
+            }
             Command::Clip {
                 source,
                 clip,
@@ -607,10 +697,10 @@ impl Worker {
                 let dj = self.dj_note(key, false);
                 // Release goes to whichever apps took the note on, even if
                 // the pads were re-routed while the pad was held.
-                let host = &mut self.host;
+                let (host, arps) = (&mut self.host, &mut self.arps);
                 self.held.retain(|&(k, id)| {
-                    if k == key && id != Id::MAX {
-                        let _ = host.note(id, NoteEvent::Off { channel: 0, key });
+                    if k == key {
+                        key_off(host, arps, id, key);
                     }
                     k != key
                 });
@@ -646,6 +736,26 @@ impl Worker {
         input: Option<(&[f32; BLOCK], &[f32; BLOCK])>,
     ) -> Duration {
         let started = Instant::now();
+        let beat = self.clock.bar_frames() / crate::studio::BEATS_PER_BAR;
+        let start = self.clock.frame();
+        for (id, arp) in &mut self.arps {
+            if !arp.settings().on {
+                continue;
+            }
+            self.arp_out.clear();
+            arp.block(start, BLOCK as u64, beat, &mut self.arp_out);
+            for out in &self.arp_out {
+                let event = match *out {
+                    crate::arp::Out::On { key, velocity } => NoteEvent::On {
+                        channel: 0,
+                        key,
+                        velocity,
+                    },
+                    crate::arp::Out::Off { key } => NoteEvent::Off { channel: 0, key },
+                };
+                let _ = self.host.note(*id, event);
+            }
+        }
         for (app, key, value) in self.writer.tick(&self.clock) {
             // A written move whose app is gone or whose control changed is
             // dropped; the lane is cleaned up with the app.
@@ -686,6 +796,8 @@ impl Worker {
         self.snapshot.current_rig = self.space.current_rig();
         let space = &self.space;
         self.writer.keep(|id| space.module(id).is_ok());
+        self.arps.retain(|a| space.module(a.0).is_ok());
+        self.snapshot.arps = self.arps.iter().map(|a| (a.0, a.1.settings())).collect();
         self.snapshot.studio =
             crate::studio::view(&self.host, &self.space, &self.clock, &self.writer);
         self.snapshot.cables = crate::view::cables(&self.host);

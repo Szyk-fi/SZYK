@@ -40,7 +40,7 @@ use rove_runtime::{
 use rove_sdk::app::Update;
 
 pub const RECORDER: &str = looper_app::CLIPS_ID;
-pub const CLIPS: usize = looper::TRACKS;
+pub const CLIPS: usize = looper_app::CLIP_COUNT;
 pub const BEATS_PER_BAR: u64 = 4;
 /// Record lengths offered, in bars.
 pub const LENGTHS: [u32; 4] = [1, 2, 4, 8];
@@ -59,6 +59,8 @@ pub struct Clock {
     frame: u64,
     pub bars: u32,
     pub click: bool,
+    /// When clip commands land: 0 next bar, 1 next beat, 2 at once.
+    pub launch: u8,
     click_phase: f32,
     click_left: u32,
     click_hz: f32,
@@ -72,6 +74,7 @@ impl Default for Clock {
             frame: 0,
             bars: 2,
             click: false,
+            launch: 0,
             click_phase: 0.0,
             click_left: 0,
             click_hz: 0.0,
@@ -122,6 +125,17 @@ impl Clock {
     /// block starts on one).
     pub fn to_next_bar(&self) -> u64 {
         (self.bar - self.frame % self.bar) % self.bar
+    }
+
+    /// Frames to where a clip command lands, by the launch setting.
+    pub fn to_launch(&self) -> u64 {
+        let grid = match self.launch {
+            0 => self.bar,
+            1 => self.bar / BEATS_PER_BAR,
+            _ => return 0,
+        }
+        .max(1);
+        (grid - self.frame % grid) % grid
     }
 
     /// (bar counted from 1, beat in the bar from 0).
@@ -259,7 +273,7 @@ pub fn act(
     };
     raw(host, looper::RECORD_FRAMES, clock.take_frames())?;
     if matches!(mode, RECORD | PLAY | OVERDUB | STOP) {
-        raw(host, looper::QUEUE_IN, clock.to_next_bar())?;
+        raw(host, looper::QUEUE_IN, clock.to_launch())?;
     }
     host.set(registry, recorder, key, f32::from(mode) / 5.0)
         .map_err(|e| format!("clip: {e:?}"))
@@ -283,6 +297,46 @@ pub fn clips(host: &Host, recorder: Id) -> [ClipView; CLIPS] {
                 .report(recorder, looper::QUEUED + t as u32)
                 .unwrap_or(0.0)
                 > 0.5,
+        }
+    })
+}
+
+/// The clip a launch pad (grid order, top-left first) starts: the pad
+/// grid is a window on the studio's rows (instruments) and clips.
+pub fn launch_target(
+    rows: &[crate::messages::StudioRow],
+    pads: crate::messages::LaunchPads,
+    index: usize,
+) -> Option<(Id, usize)> {
+    let row = rows.get(pads.row + index / 4)?;
+    let clip = pads.clip + index % 4;
+    (clip < CLIPS).then_some((row.source, clip))
+}
+
+/// Launch pad lights: dark where there is no instrument, dim where a clip
+/// is empty, white when it holds audio, the instrument playing it lit in
+/// acid, red while it records, half-lit while it waits for its line.
+pub fn launch_lights(
+    rows: &[crate::messages::StudioRow],
+    pads: crate::messages::LaunchPads,
+) -> [[u8; 3]; 16] {
+    std::array::from_fn(|i| {
+        let Some(row) = rows.get(pads.row + i / 4) else {
+            return crate::pads::DARK;
+        };
+        let Some(c) = row.clips.get(pads.clip + i % 4) else {
+            return crate::pads::DARK;
+        };
+        let rgb: [u8; 3] = match c.status {
+            s if s == RECORDING || s == OVERDUBBING => [255, 59, 48],
+            s if s == PLAYING => [198, 255, 26],
+            s if s == STOPPED => [150, 150, 150],
+            _ => [44, 44, 44],
+        };
+        if c.queued {
+            rgb.map(|v| v / 2 + 40)
+        } else {
+            rgb
         }
     })
 }
@@ -462,7 +516,7 @@ pub fn scene(
                 _ => None,
             };
             if let Some(mode) = want {
-                host.command(rec, looper::QUEUE_IN, clock.to_next_bar() as f32)
+                host.command(rec, looper::QUEUE_IN, clock.to_launch() as f32)
                     .map_err(|e| format!("scene: {e:?}"))?;
                 let key = looper_app::MODES.get(t).ok_or("no such clip")?;
                 host.set(registry, rec, key, f32::from(mode) / 5.0)
@@ -503,6 +557,7 @@ pub fn view(
         beat,
         bars: clock.bars,
         click: clock.click,
+        launch: clock.launch,
         tempo_locked: holds_audio(host, space),
         rows,
     }

@@ -108,6 +108,18 @@ pub enum Command {
         mute: bool,
         solo: bool,
     },
+    /// The pads play this app alone (opening an app does this).
+    PlayPads(Id),
+    /// Studio: the pads launch clips (a 4x4 window on the clip grid, its
+    /// top-left at instrument `row`, clip `clip`), or play again (None).
+    LaunchPads(Option<LaunchPads>),
+    /// Studio: when a clip command lands: 0 next bar, 1 next beat, 2 at once.
+    Launch(u8),
+    /// PLAY: an app's arpeggiator settings (`on: false` switches it off).
+    Arp {
+        app: Id,
+        settings: crate::arp::Settings,
+    },
     /// Studio: tempo in BPM, record length in bars, the click.
     Tempo(f64),
     Bars(u32),
@@ -323,6 +335,13 @@ pub struct DjPads {
     pub modes: [u8; 2],
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LaunchPads {
+    pub base: i32,
+    pub row: usize,
+    pub clip: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoopView {
     /// "empty", "recording", "playing", "overdubbing" or "stopped".
@@ -384,6 +403,7 @@ pub struct StudioView {
     pub beat: u64,
     pub bars: u32,
     pub click: bool,
+    pub launch: u8,
     /// Clips hold audio at this tempo: changing it would put them out of time.
     pub tempo_locked: bool,
     pub rows: Vec<StudioRow>,
@@ -425,6 +445,9 @@ pub struct Snapshot {
     pub dj: Option<Id>,
     pub decks: Vec<DeckView>,
     pub dj_pads: Option<DjPads>,
+    pub launch_pads: Option<LaunchPads>,
+    /// Every app with an arpeggiator set up, and its settings.
+    pub arps: Vec<(Id, crate::arp::Settings)>,
     /// Every rig of the set, in the order they were made, and the one the
     /// person is in (None on Home).
     pub rigs: Vec<RigView>,

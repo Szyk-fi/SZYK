@@ -1,11 +1,11 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ClipItem, ControlItem, DeckItem, FootItem,
+    ActionItem, ArpItem, CableItem, CardItem, ChainItem, ClipItem, ControlItem, DeckItem, FootItem,
     LoopItem, ModuleItem, PadItem, PedalItem, RigItem, RingItem, RowItem, ScopeItem, ShellWindow,
     StripItem, StudioItem, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
-use rove_device::messages::{CableView, ModuleView};
+use rove_device::messages::{CableView, LaunchPads, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
 use rove_device::{control::DeviceControl, footswitch, settings::Settings};
 use rove_runtime::app_host::Id;
@@ -436,7 +436,7 @@ fn rig_name(s: &Snapshot, rig: u32) -> String {
         .map_or(String::new(), |r| r.name.to_uppercase())
 }
 
-/// The studio's rows: every instrument with its four clips.
+/// The studio's rows: every instrument with its eight clips.
 fn studio(s: &Snapshot) -> Vec<StudioItem> {
     s.studio
         .rows
@@ -445,6 +445,7 @@ fn studio(s: &Snapshot) -> Vec<StudioItem> {
             let m = s.modules.iter().find(|m| m.id == row.source)?;
             Some(StudioItem {
                 source: int(m.id),
+                pads: m.pads,
                 title: m.title.as_str().into(),
                 rig: rig_name(s, m.rig).into(),
                 hue: app_hue(m),
@@ -711,7 +712,7 @@ fn refresh_pads(window: &ShellWindow, s: &Snapshot) {
         .map(|m| m.title.as_str())
         .collect();
     window.set_pads_play(if playing.is_empty() {
-        "nothing (pick an app, then Play from pads)".into()
+        "NOTHING".into()
     } else {
         playing.join(" + ").into()
     });
@@ -947,8 +948,39 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     window.set_studio_bars(i32::try_from(s.studio.bars).unwrap_or(1));
     window.set_studio_click(s.studio.click);
     window.set_tempo_locked(s.studio.tempo_locked);
+    window.set_studio_launch(i32::from(s.studio.launch));
     let screen = window.get_screen();
-    if screen == 9 {
+    if screen == 11 || screen == 12 {
+        let sounds: Vec<&ModuleView> = s.modules.iter().filter(|m| m.kind == "sound").collect();
+        sync!(
+            window,
+            get_play_rows,
+            set_play_rows,
+            sounds.iter().map(|m| module(m)).collect()
+        );
+        // The panel shows the instrument the pads play (the first, if two).
+        let cur = sounds.iter().find(|m| m.pads);
+        window.set_play_has_cur(cur.is_some());
+        if let Some(m) = cur {
+            let mut item = module(m);
+            item.merge(&window.get_play_cur());
+            window.set_play_cur(item);
+            let a = s
+                .arps
+                .iter()
+                .find(|a| a.0 == m.id)
+                .map_or_else(rove_device::arp::Settings::default, |a| a.1);
+            window.set_arp(ArpItem {
+                on: a.on,
+                rate: i32::from(a.rate),
+                mode: i32::from(a.mode),
+                octaves: i32::from(a.octaves),
+                gate: a.gate,
+                hold: a.hold,
+            });
+        }
+    }
+    if screen == 9 || screen == 11 {
         sync!(window, get_studio_rows, set_studio_rows, studio(s));
     }
     if screen == 10 {
@@ -1466,6 +1498,33 @@ pub fn run(setup: Setup) -> Result<(), String> {
             solo,
         }
     });
+    send!(on_play_pads, |app: i32| Command::PlayPads(id(app)));
+    send!(on_launch, |when: i32| Command::Launch(
+        u8::try_from(when).unwrap_or(u8::MAX)
+    ));
+    send!(on_arp_set, |app: i32, a: ArpItem| Command::Arp {
+        app: id(app),
+        settings: rove_device::arp::Settings {
+            on: a.on,
+            rate: u8::try_from(a.rate).unwrap_or(u8::MAX),
+            mode: u8::try_from(a.mode).unwrap_or(u8::MAX),
+            octaves: u8::try_from(a.octaves).unwrap_or(0),
+            gate: a.gate,
+            hold: a.hold,
+        },
+    });
+    {
+        let (w, weak) = (Rc::clone(&worker), window.as_weak());
+        window.on_studio_pads(move |on, row, clip| {
+            let Some(win) = weak.upgrade() else { return };
+            let base = win.get_base_note() + win.get_octave() * 12;
+            w.send(Command::LaunchPads(on.then(|| LaunchPads {
+                base,
+                row: usize::try_from(row).unwrap_or(0),
+                clip: usize::try_from(clip).unwrap_or(0),
+            })));
+        });
+    }
     send!(on_tempo, |bpm: f32| Command::Tempo(f64::from(bpm.round())));
     send!(on_bars, |b: i32| Command::Bars(
         u32::try_from(b).unwrap_or(0)

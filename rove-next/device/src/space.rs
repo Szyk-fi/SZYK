@@ -392,6 +392,19 @@ impl Space {
         Ok(())
     }
 
+    /// The pads play `id` alone (a sound); anything else keeps them.
+    /// Returns whether the pads moved.
+    pub fn play_only(&mut self, host: &Host, id: Id) -> Result<bool, String> {
+        self.module(id)?;
+        if kind(host, id) != Some(Kind::Sound) {
+            return Ok(false);
+        }
+        for m in &mut self.modules {
+            m.pads = m.id == id;
+        }
+        Ok(true)
+    }
+
     pub fn set_pads(&mut self, id: Id, on: bool) -> Result<(), String> {
         self.module_mut(id)?.pads = on;
         Ok(())

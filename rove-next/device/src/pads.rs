@@ -75,6 +75,23 @@ pub fn grid(snap: &Snapshot, base: i32) -> [Pad; PADS] {
         let pads = crate::messages::DjPads { base, ..pads };
         return crate::dj_pads::grid(pads, &snap.decks, &snap.held);
     }
+    if let Some(pads) = snap.launch_pads {
+        let pads = crate::messages::LaunchPads { base, ..pads };
+        let lights = crate::studio::launch_lights(&snap.studio.rows, pads);
+        return std::array::from_fn(|i| {
+            let note = note(i, base);
+            let held = note.is_some_and(|n| snap.held.contains(&n));
+            Pad {
+                note,
+                rgb: if held {
+                    toward_white(lights[i], 0.5)
+                } else {
+                    lights[i]
+                },
+                held,
+            }
+        });
+    }
     let player = snap.modules.iter().find(|m| m.pads && m.kind != "effect");
     let group = player.and_then(|m| {
         snap.catalog
