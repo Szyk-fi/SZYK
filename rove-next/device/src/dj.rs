@@ -86,6 +86,8 @@ struct Info {
     hop: f32,
     overview: [Vec<f32>; 3],
     key: String,
+    /// Beat length in track seconds at the track's own tempo; 0 without a grid.
+    period: f32,
 }
 
 pub struct Decks {
@@ -159,6 +161,11 @@ impl Decks {
                                     .as_ref()
                                     .map(analysis::camelot)
                                     .unwrap_or_default(),
+                                period: analysis
+                                    .grid
+                                    .as_ref()
+                                    .filter(|g| g.bpm > 0.0)
+                                    .map_or(0.0, |g| (60.0 / g.bpm) as f32),
                                 track: Some(track),
                             };
                         }
@@ -219,12 +226,46 @@ impl Decks {
                     ],
                     filter: control(format!("filter_{side}")),
                     fader: control(format!("fader_{side}")),
+                    hot: std::array::from_fn(|n| {
+                        host.report(app, dj_app::command(d as u32, dj::HOT_CUE_AT + n as u32))
+                    }),
+                    period: info.period,
+                    chop: host.report(app, dj_app::command(d as u32, dj::CHOP_START)),
+                    slice_now: report(dj::SLICE_NOW) as u8,
+                    slice_held: report(dj::SLICE_HELD) as u8,
+                    chop_bands: match host.report(app, dj_app::command(d as u32, dj::CHOP_START)) {
+                        Some(start) => info
+                            .bands
+                            .each_ref()
+                            .map(|b| beats(b, info.hop, start, info.period)),
+                        None => Default::default(),
+                    },
                     overview: info.overview.clone(),
                     zoom: info.bands.each_ref().map(|b| zoom(b, info.hop, position)),
                 }
             })
             .collect()
     }
+}
+
+/// The loudest value in each of the 16 beats from `start` (seconds), for
+/// the chop pads and slice strip.
+fn beats(values: &[f32], hop: f32, start: f32, period: f32) -> Vec<f32> {
+    if hop <= 0.0 || period <= 0.0 {
+        return Vec::new();
+    }
+    (0..usize::from(dj::SLICES))
+        .map(|k| {
+            let a = ((start + k as f32 * period) / hop).max(0.0) as usize;
+            let b = (((start + (k + 1) as f32 * period) / hop) as usize).max(a + 1);
+            values
+                .get(a.min(values.len())..b.min(values.len()))
+                .unwrap_or(&[])
+                .iter()
+                .copied()
+                .fold(0.0, f32::max)
+        })
+        .collect()
 }
 
 fn overview(fine: &[f32]) -> Vec<f32> {

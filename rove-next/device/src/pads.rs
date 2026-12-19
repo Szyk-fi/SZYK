@@ -71,6 +71,10 @@ fn toward_white(rgb: [u8; 3], k: f32) -> [u8; 3] {
 pub const DARK: [u8; 3] = [30, 33, 39];
 
 pub fn grid(snap: &Snapshot, base: i32) -> [Pad; PADS] {
+    if let Some(pads) = snap.dj_pads.filter(|_| snap.dj.is_some()) {
+        let pads = crate::messages::DjPads { base, ..pads };
+        return crate::dj_pads::grid(pads, &snap.decks, &snap.held);
+    }
     let player = snap.modules.iter().find(|m| m.pads && m.kind != "effect");
     let group = player.and_then(|m| {
         snap.catalog

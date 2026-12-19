@@ -199,6 +199,62 @@ fn the_dj_loads_a_track_from_the_music_folder_and_plays_it() {
         "the low kill takes out the 110 Hz tone"
     );
     assert_eq!(w.snapshot().decks[0].eq[2], -26.0);
+    // The hardware pads: deck B in chop owns all sixteen, slice 1 top-left.
+    use rove_device::{dj_pads, messages::DjPads, pads};
+    ok(
+        &mut w,
+        Command::DjPads(Some(DjPads {
+            base: 36,
+            modes: [dj_pads::CUES, dj_pads::CHOP],
+        })),
+    );
+    let top_left = pads::note(0, 36).expect("note");
+    ok(
+        &mut w,
+        Command::NoteOn {
+            key: top_left,
+            velocity: 100,
+        },
+    );
+    peak(&mut w, 4);
+    let snap = w.snapshot();
+    let b = &snap.decks[1];
+    assert!(
+        b.chop.is_some() && b.playing,
+        "the pad cut and started deck B"
+    );
+    assert_eq!(b.slice_held, 1);
+    assert_eq!(b.chop_bands[0].len(), 16);
+    assert!(b.period > 0.49 && b.period < 0.51, "{}", b.period);
+    let lit = pads::grid(&snap, 36);
+    assert!(lit[0].held && lit[0].rgb[2] > 200, "{:?}", lit[0]);
+    assert!(lit[5].rgb[2] > 0 && !lit[5].held);
+    ok(&mut w, Command::NoteOff { key: top_left });
+    assert_eq!(
+        w.snapshot().decks[1].slice_held,
+        0,
+        "letting go releases it"
+    );
+    // Back to perform: the top-left pad is deck A's hot cue 1, stored on
+    // the first press.
+    ok(
+        &mut w,
+        Command::DjPads(Some(DjPads {
+            base: 36,
+            modes: [dj_pads::CUES, dj_pads::ROLL],
+        })),
+    );
+    assert!(w.snapshot().decks[0].hot[0].is_none());
+    ok(
+        &mut w,
+        Command::NoteOn {
+            key: top_left,
+            velocity: 100,
+        },
+    );
+    ok(&mut w, Command::NoteOff { key: top_left });
+    assert!(w.snapshot().decks[0].hot[0].is_some(), "hot cue 1 stored");
+    ok(&mut w, Command::DjPads(None));
     w.apply(Command::DjControl {
         key: "nonsense".into(),
         value: 1.0,

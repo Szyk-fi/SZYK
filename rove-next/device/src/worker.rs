@@ -49,6 +49,10 @@ pub struct Worker {
     snapshot: Snapshot,
     scopes: crate::scope::Scopes,
     decks: crate::dj::Decks,
+    /// (key, deck, command, release value) for DJ pads being held.
+    dj_held: Vec<(u8, usize, u32, f32)>,
+    /// Keys down on DJ pads, for the pad lights.
+    dj_lit: Vec<u8>,
     error: Option<String>,
 }
 
@@ -83,6 +87,8 @@ impl Worker {
             snapshot: Snapshot::default(),
             scopes: crate::scope::Scopes::default(),
             decks: crate::dj::Decks::default(),
+            dj_held: Vec::with_capacity(16),
+            dj_lit: Vec::with_capacity(16),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
@@ -171,9 +177,39 @@ impl Worker {
         }
     }
 
+    /// While the DJ screen shows, the pads play the decks, not the set's
+    /// instruments: `Some` when the note was a DJ pad.
+    fn dj_note(&mut self, key: u8, on: bool) -> Option<Result<(), String>> {
+        let pads = self.snapshot.dj_pads?;
+        let app = crate::dj::app(&self.host, &self.space)?;
+        if !on {
+            let at = self.dj_held.iter().position(|h| h.0 == key)?;
+            let (_, deck, what, value) = self.dj_held.remove(at);
+            return Some(
+                self.host
+                    .command(app, rove_runtime::dj_app::command(deck as u32, what), value)
+                    .map(|_| ())
+                    .map_err(|e| format!("dj pad: {e:?}")),
+            );
+        }
+        let action =
+            crate::dj_pads::index(key, pads.base).and_then(|i| crate::dj_pads::action(pads, i))?;
+        let address = rove_runtime::dj_app::command(action.deck as u32, action.what);
+        let result = self.host.command(app, address, action.press);
+        if let (Ok(_), Some(release)) = (&result, action.release) {
+            self.dj_held.retain(|h| h.0 != key);
+            self.dj_held.push((key, action.deck, action.what, release));
+        }
+        Some(result.map(|_| ()).map_err(|e| format!("dj pad: {e:?}")))
+    }
+
     fn note_on(&mut self, key: u8, velocity: u8) -> Result<(), String> {
         if key >= 128 || velocity == 0 {
             return Ok(());
+        }
+        if let Some(result) = self.dj_note(key, true) {
+            self.dj_lit.push(key);
+            return result;
         }
         // A retrigger releases the key's previous owners first.
         let stale: Vec<Id> = self
@@ -297,6 +333,22 @@ impl Worker {
             }
             Command::DjRescan => {
                 self.snapshot.library = crate::dj::library(&crate::dj::music_dir());
+            }
+            Command::DjPads(pads) => {
+                // Re-routed pads let go of whatever they were holding first,
+                // so a roll or slice never sticks when the mode changes.
+                if let Some(app) = crate::dj::app(host, &self.space) {
+                    for (_, deck, what, value) in self.dj_held.drain(..) {
+                        let _ = host.command(
+                            app,
+                            rove_runtime::dj_app::command(deck as u32, what),
+                            value,
+                        );
+                    }
+                }
+                self.dj_held.clear();
+                self.dj_lit.clear();
+                self.snapshot.dj_pads = pads;
             }
             Command::DjLoad { deck, path } => {
                 crate::dj::app(host, &self.space).ok_or("no DJ app in this set")?;
@@ -471,6 +523,8 @@ impl Worker {
                 .map_err(|e| format!("{e:?}")),
             Command::NoteOn { key, velocity } => self.note_on(key, velocity),
             Command::NoteOff { key } => {
+                self.dj_lit.retain(|&k| k != key);
+                let dj = self.dj_note(key, false);
                 // Release goes to whichever apps took the note on, even if
                 // the pads were re-routed while the pad was held.
                 let host = &mut self.host;
@@ -481,7 +535,7 @@ impl Worker {
                     k != key
                 });
                 self.gates();
-                Ok(())
+                dj.unwrap_or(Ok(()))
             }
             Command::AllNotesOff => {
                 self.release_held(None);
@@ -569,6 +623,7 @@ impl Worker {
         self.snapshot.music_dir = crate::dj::music_dir().display().to_string();
         self.snapshot.set_name = self.set_name.clone();
         let mut held: Vec<u8> = self.held.iter().map(|h| h.0).collect();
+        held.extend_from_slice(&self.dj_lit);
         held.sort_unstable();
         held.dedup();
         self.snapshot.held = held;

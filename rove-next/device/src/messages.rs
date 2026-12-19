@@ -117,6 +117,8 @@ pub enum Command {
     },
     /// Read the music folder again.
     DjRescan,
+    /// The DJ screen is showing (Some) and what its pads do, or it closed.
+    DjPads(Option<DjPads>),
     SaveSet(String),
     LoadSet(String),
     /// Close every app and start an empty set.
@@ -232,9 +234,27 @@ pub struct DeckView {
     pub eq: [f32; 3],
     pub filter: f32,
     pub fader: f32,
+    /// Hot cues 1..8 in seconds.
+    pub hot: [Option<f32>; 8],
+    /// Beat length in track seconds at the track's own tempo; 0 without a grid.
+    pub period: f32,
+    /// The chopped region's start in seconds, its slice under the head and
+    /// the pad held (1..16, 0 none), and its 16 beats of low/mid/high.
+    pub chop: Option<f32>,
+    pub slice_now: u8,
+    pub slice_held: u8,
+    pub chop_bands: [Vec<f32>; 3],
     /// Low, mid, high energy (0..1): the whole track, and around the head.
     pub overview: [Vec<f32>; 3],
     pub zoom: [Vec<f32>; 3],
+}
+
+/// What the hardware pads do while the DJ screen shows: the pad grid's
+/// base note (bottom-left pad) and each deck's pad mode (`dj::pads`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DjPads {
+    pub base: i32,
+    pub modes: [u8; 2],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -315,6 +335,7 @@ pub struct Snapshot {
     /// The DJ app in the set, its decks, crossfader and the music library.
     pub dj: Option<Id>,
     pub decks: Vec<DeckView>,
+    pub dj_pads: Option<DjPads>,
     pub crossfader: f32,
     pub library: Vec<(String, std::path::PathBuf)>,
     pub music_dir: String,

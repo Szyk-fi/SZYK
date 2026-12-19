@@ -22,6 +22,7 @@ pub mod category;
 pub mod control;
 pub mod decode;
 pub mod dj;
+pub mod dj_pads;
 pub mod footswitch;
 mod handle;
 pub mod messages;
