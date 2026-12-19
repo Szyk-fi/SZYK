@@ -137,8 +137,12 @@ impl Clock {
         let beat = self.bar / BEATS_PER_BAR;
         for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             let f = self.frame + i as u64;
-            if self.click && beat > 0 && f % beat == 0 {
-                self.click_hz = if f % self.bar == 0 { 1760.0 } else { 1320.0 };
+            if self.click && beat > 0 && f.is_multiple_of(beat) {
+                self.click_hz = if f.is_multiple_of(self.bar) {
+                    1760.0
+                } else {
+                    1320.0
+                };
                 self.click_left = SAMPLE_RATE / 50;
                 self.click_phase = 0.0;
             }
@@ -552,8 +556,10 @@ mod tests {
 
     #[test]
     fn written_moves_play_back_each_loop_but_never_over_a_finger() {
-        let mut c = Clock::default();
-        c.bars = 1;
+        let mut c = Clock {
+            bars: 1,
+            ..Clock::default()
+        };
         let mut w = Writer::default();
         w.set_writing(7, true);
         w.touch(&c, 7, "cutoff", 0.9);

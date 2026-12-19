@@ -75,6 +75,7 @@ pub fn describe(id: &str) -> &'static str {
         "stereo_delay" => "Stereo echo with feedback. Slapback to long repeats.",
         "dj" => "Two decks and a mixer: tempo, cue, loops, three-band EQ and a filter per channel.",
         "looper" => "Four loops that record, overdub and undo, all in time with the first.",
+        "clips" => "Four clips for one instrument, recorded on the studio's bar grid.",
         "stereo_reverb" => "Stereo reverb, from small rooms to big halls.",
         "stereo_memory" => "Small stereo program effect, built from the patch language.",
         "rove_cloud_field" => "Clouds granular processor. Freezes and smears sound into clouds.",

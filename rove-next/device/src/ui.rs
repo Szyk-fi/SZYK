@@ -30,19 +30,37 @@ export struct RowItem { cards: [ModuleItem], mods: bool }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
 export struct FootItem { label: string, bound: string, learning: bool }
+export struct ClipItem { status: int, position: float, queued: bool }
+export struct StudioItem { source: int, title: string, rig: string, hue: color, recorder: bool, clips: [ClipItem], writing: bool, lanes: int, level: float, mute: bool, solo: bool, peak: float }
+export struct StripItem { id: int, title: string, rig: string, hue: color, level: float, mute: bool, solo: bool, peak: float, first: bool }
 export struct LoopItem { status: string, position: float, length: string, can-undo: bool, level: float }
 
+global Sig {
+    out property <color> black: rgb(0, 0, 0);
+    out property <color> white: rgb(242, 242, 242);
+    out property <color> label: rgb(138, 138, 138);
+    out property <color> idle: rgb(110, 110, 110);
+    out property <color> line: rgb(28, 28, 28);
+    out property <color> well: rgb(20, 20, 20);
+    out property <color> red: rgb(255, 59, 48);
+    out property <color> amber: rgb(255, 178, 26);
+    out property <string> cond: "Archivo Condensed";
+    out property <string> wide: "Archivo Expanded";
+}
+
+// The older screens' palette, now on true black with white light, so
+// every page reads as one device (Signal: light only where something is live).
 global Theme {
-    out property <color> bg: #0b0c0e;
-    out property <color> panel: #121418;
-    out property <color> raised: rgb(22, 25, 30);
-    out property <color> line: #262a31;
-    out property <color> text: #eceef1;
-    out property <color> dim: #a3abb7;
-    out property <color> accent: #ff7a2f;
+    out property <color> bg: rgb(0, 0, 0);
+    out property <color> panel: rgb(10, 10, 10);
+    out property <color> raised: rgb(20, 20, 20);
+    out property <color> line: rgb(36, 36, 36);
+    out property <color> text: rgb(242, 242, 242);
+    out property <color> dim: rgb(138, 138, 138);
+    out property <color> accent: rgb(242, 242, 242);
     out property <color> cool: #6f8fb0;
     out property <color> sand: #c9b28f;
-    out property <color> hover: #1b1f25;
+    out property <color> hover: rgb(24, 24, 24);
     // Loop states, the colours a loop pedal's ring uses.
     out property <color> rec: #e5484d;
     out property <color> play: #4cc38a;
@@ -61,6 +79,8 @@ global Theme {
     }
 }
 
+// The older screens' button, drawn the Signal way: four corner brackets,
+// solid white when it is on.
 component Button inherits Rectangle {
     in property <string> label;
     in property <bool> active;
@@ -70,18 +90,27 @@ component Button inherits Rectangle {
     callback clicked;
     min-height: Theme.touch;
     min-width: Theme.touch;
-    border-radius: 8px;
-    background: active || primary ? (primary ? Theme.accent : Theme.text) : (ta.pressed ? Theme.line : (ta.has-hover ? Theme.hover : Theme.panel));
-    border-width: 1px;
-    border-color: ta.has-hover && !active && !primary ? Theme.accent : Theme.line;
+    property <bool> on: active || primary;
+    background: on ? Sig.white : (ta.pressed ? Sig.line : transparent);
+    property <color> c: on ? Sig.white : (ta.has-hover ? Sig.white : Sig.idle);
+    Rectangle { x: 0; y: 0; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: 0; y: 0; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: parent.width - 8px; y: 0; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: parent.width - 1.5px; y: 0; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: 0; y: parent.height - 1.5px; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: 0; y: parent.height - 8px; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: parent.width - 8px; y: parent.height - 1.5px; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: parent.width - 1.5px; y: parent.height - 8px; width: 1.5px; height: 8px; background: c; }
     HorizontalLayout {
         padding-left: tight ? 2px : 12px;
         padding-right: tight ? 2px : 12px;
         Text {
             text: label;
-            color: active || primary ? Theme.bg : Theme.text;
+            color: on ? Sig.black : Sig.white;
+            font-family: Sig.cond;
             font-size: 15px;
-            font-weight: primary ? 600 : 400;
+            font-weight: 600;
+            letter-spacing: 0.5px;
             overflow: elide;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -781,18 +810,6 @@ component LoopCard inherits Rectangle {
 // ---------------------------------------------------------------- Signal
 // The OS design language (see the navigation canvas): true black, light
 // only where something is live, kind as a shape and identity as a colour.
-global Sig {
-    out property <color> black: rgb(0, 0, 0);
-    out property <color> white: rgb(242, 242, 242);
-    out property <color> label: rgb(138, 138, 138);
-    out property <color> idle: rgb(110, 110, 110);
-    out property <color> line: rgb(28, 28, 28);
-    out property <color> well: rgb(20, 20, 20);
-    out property <color> red: rgb(255, 59, 48);
-    out property <color> amber: rgb(255, 178, 26);
-    out property <string> cond: "Archivo Condensed";
-    out property <string> wide: "Archivo Expanded";
-}
 
 // Kind is a shape, never a rounded box: sound disc, effect diamond,
 // modulator dashed ring with a tick, sequencer squares, performance
@@ -1073,6 +1090,129 @@ component ArcKnob inherits Rectangle {
     }
 }
 
+// The session clock: tempo, the bar, and a light per beat.
+component ClockChip inherits Rectangle {
+    in property <float> bpm;
+    in property <int> bar;
+    in property <int> beat;
+    width: 156px;
+    height: 44px;
+    Text { x: 0; width: 52px; height: parent.height; text: round(bpm); color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 18px; vertical-alignment: center; horizontal-alignment: right; }
+    Text { x: 56px; y: 6px; text: "BPM"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
+    Text { x: 56px; y: 22px; text: "BAR " + bar; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
+    for i in 4: Rectangle {
+        x: 108px + i * 12px;
+        y: 18px;
+        width: 8px;
+        height: 8px;
+        background: beat == i ? (i == 0 ? Sig.red : Sig.white) : Sig.well;
+    }
+}
+
+// One level of menus, the same five words on Home, Studio and Mix, and the
+// clock always in the corner.
+component MenuBar inherits Rectangle {
+    in property <int> at;
+    in property <float> bpm;
+    in property <int> bar;
+    in property <int> beat;
+    in property <string> note;
+    callback go(int);
+    height: 48px;
+    background: Sig.black;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 12px;
+        padding-top: 2px;
+        padding-bottom: 2px;
+        spacing: 2px;
+        WordTab { label: "RIGS"; on: at == 0; clicked => { root.go(0); } }
+        WordTab { label: "ALL APPS"; on: at == 1; clicked => { root.go(1); } }
+        WordTab { label: "STUDIO"; on: at == 2; hue: Sig.red; clicked => { root.go(2); } }
+        WordTab { label: "MIX"; on: at == 3; clicked => { root.go(3); } }
+        WordTab { label: "SYSTEM"; on: at == 4; clicked => { root.go(4); } }
+        Rectangle { horizontal-stretch: 1; }
+        for n in [note]: Text { width: 150px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+        Rectangle { width: 12px; }
+        ClockChip { bpm: bpm; bar: bar; beat: beat; }
+    }
+}
+
+// One clip of an instrument. Red while it records, its instrument's colour
+// while it plays, a blinking edge while it waits for the bar line; the bar
+// along the bottom is where the loop is.
+component ClipCell inherits Rectangle {
+    in property <ClipItem> c;
+    in property <color> hue;
+    in property <int> n;
+    in property <bool> blink;
+    callback pressed;
+    property <bool> red: c.status >= 3 || (c.queued && c.status == 0);
+    property <color> tint: red ? Sig.red : hue;
+    background: c.status == 2 ? hue.with-alpha(ta.pressed ? 0.35 : 0.22) : (c.status >= 3 ? Sig.red.with-alpha(0.28) : (ta.pressed ? Sig.line : Sig.well));
+    border-width: c.queued ? (blink ? 2px : 0px) : (c.status == 0 ? 1px : 1.5px);
+    border-color: c.queued ? tint : (c.status == 0 ? Sig.line : tint);
+    Text {
+        x: 10px;
+        y: 8px;
+        text: c.queued && c.status == 0 ? "REC NEXT BAR" : c.status == 0 ? "REC" : c.status == 1 ? "STOPPED" : c.status == 2 ? "PLAYING" : c.status == 3 ? "RECORDING" : "OVERDUB";
+        color: c.status == 0 && !c.queued ? Sig.idle : (c.status >= 3 ? Sig.white : tint);
+        font-family: Sig.cond;
+        font-weight: 600;
+        font-size: 12px;
+        letter-spacing: 1px;
+    }
+    Text { x: parent.width - 22px; y: 8px; text: n; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; }
+    if c.status == 1: Rectangle { x: 10px; y: parent.height - 22px; width: 10px; height: 10px; background: hue; }
+    if c.status == 2 || c.status == 4: Path {
+        x: 10px;
+        y: parent.height - 24px;
+        width: 12px;
+        height: 14px;
+        viewbox-width: 12;
+        viewbox-height: 14;
+        fill: tint;
+        MoveTo { x: 0; y: 0; }
+        LineTo { x: 12; y: 7; }
+        LineTo { x: 0; y: 14; }
+        Close { }
+    }
+    if c.status >= 2: Rectangle { x: 0; y: parent.height - 4px; height: 4px; width: parent.width * c.position; background: tint; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pressed(); } }
+}
+
+// A channel on the Mix page: its colour on top, a column of light for its
+// level with the meter beside it, and M and S at the bottom.
+component MixStrip inherits Rectangle {
+    in property <StripItem> s;
+    callback level(float);
+    callback mute;
+    callback solo;
+    background: s.hue.with-alpha(0.05);
+    Rectangle { height: 4px; y: 0; background: s.hue; }
+    Text { x: 6px; y: 10px; width: parent.width - 12px; height: 34px; text: s.title; color: s.hue; font-family: Sig.cond; font-weight: 600; font-size: 13px; wrap: word-wrap; overflow: elide; }
+    Text { x: 6px; y: 46px; width: parent.width - 12px; text: s.rig; color: Sig.label; font-family: Sig.cond; font-size: 12px; overflow: elide; }
+    property <length> top: 72px;
+    property <length> span: self.height - top - 130px;
+    Rectangle { x: 14px; y: top; width: 6px; height: span; background: Sig.well;
+        Rectangle { y: parent.height * (1 - min(s.peak, 1)); height: parent.height * min(s.peak, 1); background: s.mute ? Sig.idle : (s.peak > 0.98 ? Sig.red : s.hue); }
+    }
+    Rectangle { x: 30px; y: top; width: parent.width - 44px; height: span; background: Sig.well;
+        Rectangle { y: parent.height * (1 - s.level); height: parent.height * s.level; background: s.hue.with-alpha(s.mute ? 0.15 : 0.45); }
+    }
+    Rectangle { x: 24px; y: top + span * (1 - s.level) - 1px; width: parent.width - 32px; height: 2px; background: Sig.white; }
+    Text { x: 0; y: top + span + 4px; width: parent.width; text: round(s.level * 150) + " %"; color: Sig.white; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; }
+    TouchArea {
+        x: 0; y: top; width: parent.width; height: span;
+        mouse-cursor: ns-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+        moved => { if (self.pressed) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+    }
+    Brk { x: 6px; y: parent.height - 102px; width: parent.width - 12px; height: 44px; label: "M"; hue: Sig.red; on: s.mute; clicked => { root.mute(); } }
+    Brk { x: 6px; y: parent.height - 52px; width: parent.width - 12px; height: 44px; label: "S"; hue: Sig.white; on: s.solo; clicked => { root.solo(); } }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE";
     // The device screen at its exact size, plus the pads on the desktop.
@@ -1146,6 +1286,23 @@ export component ShellWindow inherits Window {
     in-out property <int> screen: 7;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj, 7 stage, 8 session
     // Stage and Session
     in property <[RigItem]> rigs;
+    in property <[StudioItem]> studio-rows;
+    in property <[StripItem]> mix-strips;
+    in property <float> studio-bpm: 120;
+    in property <int> studio-bar: 1;
+    in property <int> studio-beat: 0;
+    in property <int> studio-bars: 2;
+    in property <bool> studio-click;
+    in property <bool> tempo-locked;
+    // What a clip tap does: 0 record/play/overdub, 1 undo, 2 clear.
+    in-out property <int> clip-mode: 0;
+    callback tempo(float);
+    callback bars(int);
+    callback click(bool);
+    callback clip-pressed(int, int, int);
+    callback scene(int);
+    callback write(int, bool);
+    callback clear-write(int);
     in property <[RowItem]> rows;
     in property <RigItem> cur-rig;
     in property <bool> in-rig;
@@ -1248,6 +1405,14 @@ export component ShellWindow inherits Window {
         root.enter-rig(-1);
         screen = 7;
     }
+    // The top menu: 0 rigs, 1 all apps, 2 studio, 3 mix, 4 system.
+    function menu(i: int) {
+        if (i == 0) { home-pane = 0; go-home(); }
+        else if (i == 1) { home-pane = 1; root.filter(); go-home(); }
+        else if (i == 2) { root.enter-rig(-1); screen = 9; }
+        else if (i == 3) { root.enter-rig(-1); screen = 10; }
+        else { screen = 5; }
+    }
     function open-rig(r: RigItem) {
         root.enter-rig(r.id);
         if (r.single && r.first >= 0) { root.select(r.first); screen = 2; }
@@ -1295,8 +1460,8 @@ export component ShellWindow inherits Window {
             VerticalLayout {
                 // Header
                 Rectangle {
-                    height: screen >= 7 || screen == 2 ? 0px : 56px;
-                    visible: screen < 7 && screen != 2;
+                    height: screen >= 7 || screen == 2 || screen == 5 ? 0px : 56px;
+                    visible: screen < 7 && screen != 2 && screen != 5;
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 10px;
@@ -1331,26 +1496,127 @@ export component ShellWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
 
+                    // STUDIO: a row per instrument, four clips each, all on one clock.
+                    if screen == 9: Rectangle {
+                        background: Sig.black;
+                        MenuBar { y: 0; at: 2; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: status; go(i) => { menu(i); } }
+                        Rectangle {
+                            y: 48px;
+                            height: 64px;
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                spacing: 6px;
+                                Brk { width: 44px; label: "−"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm - 1); } }
+                                Rectangle {
+                                    width: 84px;
+                                    Text { y: 0; width: parent.width; height: 28px; text: round(studio-bpm); color: tempo-locked ? Sig.label : Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 24px; horizontal-alignment: center; }
+                                    Text { y: 28px; width: parent.width; text: tempo-locked ? "BPM · LOCKED" : "BPM"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; horizontal-alignment: center; }
+                                }
+                                Brk { width: 44px; label: "+"; size: 18px; hue: tempo-locked ? Sig.idle : Sig.white; clicked => { root.tempo(studio-bpm + 1); } }
+                                Rectangle { width: 12px; }
+                                Text { text: "TAKE"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                                for l in [1, 2, 4, 8]: WordTab { label: l + (l == 1 ? " BAR" : " BARS"); on: studio-bars == l; hue: Sig.red; clicked => { root.bars(l); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: "TAP"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                                WordTab { label: "PLAY"; on: clip-mode == 0; clicked => { clip-mode = 0; } }
+                                WordTab { label: "UNDO"; on: clip-mode == 1; hue: Sig.amber; clicked => { clip-mode = 1; } }
+                                WordTab { label: "CLEAR"; on: clip-mode == 2; hue: Sig.red; clicked => { clip-mode = 2; } }
+                                Brk { width: 72px; label: "CLICK"; on: studio-click; clicked => { root.click(!studio-click); } }
+                            }
+                        }
+                        if studio-rows.length == 0: VerticalLayout {
+                            y: 112px;
+                            height: parent.height - 168px;
+                            padding: 32px;
+                            spacing: 8px;
+                            alignment: start;
+                            Text { text: "NO INSTRUMENTS YET"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
+                            Text { text: "Add a synth or a drum machine from ALL APPS or a rig. Each one gets a row here with four clips."; color: Sig.label; font-family: Sig.cond; font-size: 14px; wrap: word-wrap; }
+                        }
+                        Flickable {
+                            y: 112px;
+                            height: parent.height - 168px;
+                            content-height: studio-rows.length * 76px + 8px;
+                            for r[i] in studio-rows: Rectangle {
+                                y: 4px + i * 76px;
+                                height: 72px;
+                                Rectangle { x: 12px; y: 6px; width: 4px; height: 60px; background: r.hue; }
+                                Rectangle { x: 12px; y: 6px + 60px * (1 - min(r.peak, 1)); width: 4px; height: 60px * min(r.peak, 1); background: r.mute ? Sig.idle : Sig.white; }
+                                Text { x: 26px; y: 10px; width: 166px; text: r.title; color: r.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; overflow: elide; }
+                                Text { x: 26px; y: 36px; width: 166px; text: r.rig + (r.lanes > 0 ? " · " + r.lanes + " WRITTEN" : ""); color: r.lanes > 0 ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+                                for c[j] in r.clips: ClipCell {
+                                    x: 200px + j * 114px;
+                                    y: 6px;
+                                    width: 106px;
+                                    height: 60px;
+                                    c: c;
+                                    hue: r.hue;
+                                    n: j + 1;
+                                    blink: mod(studio-beat, 2) == 0;
+                                    pressed => { root.clip-pressed(r.source, j, clip-mode); }
+                                }
+                                Brk { x: 660px; y: 14px; width: 84px; height: 44px; label: "WRITE"; hue: Sig.amber; on: r.writing; clicked => { root.write(r.source, !r.writing); } }
+                                if r.lanes > 0: Brk { x: 750px; y: 14px; width: 60px; height: 44px; label: "ERASE"; hue: Sig.amber; clicked => { root.clear-write(r.source); } }
+                                MuteSolo { x: 820px; y: 14px; mute: r.mute; solo: r.solo; mute-clicked => { root.mix(r.source, r.level, !r.mute, r.solo); } solo-clicked => { root.mix(r.source, r.level, r.mute, !r.solo); } }
+                            }
+                        }
+                        Rectangle {
+                            y: parent.height - 56px;
+                            height: 56px;
+                            Rectangle { y: 0; height: 1px; background: Sig.line; }
+                            Text { x: 26px; y: 0; height: parent.height; text: "SCENES"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+                            for j in 4: Brk { x: 200px + j * 114px; y: 6px; width: 106px; height: 44px; label: "PLAY ALL " + (j + 1); clicked => { root.scene(j); } }
+                            Brk { x: 660px; y: 6px; width: 150px; height: 44px; label: "STOP ALL"; hue: Sig.red; clicked => { root.scene(-1); } }
+                        }
+                    }
+
+                    // MIX: every channel, grouped by rig, and the master.
+                    if screen == 10: Rectangle {
+                        background: Sig.black;
+                        MenuBar { y: 0; at: 3; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: mix-strips.length + " CHANNELS"; go(i) => { menu(i); } }
+                        Flickable {
+                            x: 0;
+                            y: 48px;
+                            width: parent.width - 112px;
+                            height: parent.height - 48px;
+                            content-width: mix-strips.length * 92px + 24px;
+                            for st[i] in mix-strips: MixStrip {
+                                x: 12px + i * 92px;
+                                y: 10px;
+                                width: 86px;
+                                height: parent.height - 20px;
+                                s: st;
+                                level(v) => { root.mix(st.id, v * 1.5, st.mute, st.solo); }
+                                mute => { root.mix(st.id, st.level * 1.5, !st.mute, st.solo); }
+                                solo => { root.mix(st.id, st.level * 1.5, st.mute, !st.solo); }
+                            }
+                        }
+                        Rectangle { x: parent.width - 112px; y: 48px; width: 1px; height: parent.height - 48px; background: Sig.line; }
+                        MixStrip {
+                            x: parent.width - 100px;
+                            y: 58px;
+                            width: 88px;
+                            height: parent.height - 68px;
+                            s: { id: -1, title: "MASTER", rig: "", hue: Sig.white, level: master-level / 1.5, mute: false, solo: false, peak: 0, first: true };
+                            level(v) => { root.set-master(v * 1.5); }
+                        }
+                    }
+
                     // HOME: every rig, and a place to browse every app.
                     if screen == 7: Rectangle {
                         background: Sig.black;
-                        Rectangle {
+                        MenuBar {
                             y: 0;
-                            height: 48px;
-                            Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
-                            HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 12px;
-                                spacing: 4px;
-                                alignment: start;
-                                WordTab { label: "RIGS"; on: home-pane == 0; clicked => { home-pane = 0; } }
-                                WordTab { label: "ALL APPS"; on: home-pane == 1; clicked => { home-pane = 1; root.filter(); } }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: rigs.length + " RIGS · " + modules.length + " APPS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
-                                Rectangle { width: 10px; }
-                                for h in [status]: Text { width: 150px; text: h; color: Sig.label; font-family: Sig.cond; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                                WordTab { label: "SYSTEM"; clicked => { screen = 5; } }
-                            }
+                            at: home-pane;
+                            bpm: studio-bpm;
+                            bar: studio-bar;
+                            beat: studio-beat;
+                            note: rigs.length + " RIGS · " + modules.length + " APPS";
+                            go(i) => { menu(i); }
                         }
                         if home-pane == 0: Flickable {
                             y: 48px;
@@ -2058,7 +2324,10 @@ export component ShellWindow inherits Window {
                         }
                     }
 
+                    if screen == 5: MenuBar { y: 0; at: 4; bpm: studio-bpm; bar: studio-bar; beat: studio-beat; note: "AUDIO · MIDI · PEDALS"; go(i) => { menu(i); } }
                     if screen == 5: HorizontalLayout {
+                        y: 48px;
+                        height: parent.height - 48px;
                         padding: 12px;
                         spacing: 14px;
                         VerticalLayout {

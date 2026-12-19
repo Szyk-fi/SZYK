@@ -1,8 +1,8 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LoopItem,
-    ModuleItem, PadItem, PedalItem, RigItem, RingItem, RowItem, ScopeItem, ShellWindow, TargetItem,
-    TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ClipItem, ControlItem, DeckItem, FootItem,
+    LoopItem, ModuleItem, PadItem, PedalItem, RigItem, RingItem, RowItem, ScopeItem, ShellWindow,
+    StripItem, StudioItem, TargetItem, TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
@@ -45,6 +45,13 @@ impl Merge for RingItem {}
 impl Merge for DeckItem {}
 impl Merge for CardItem {}
 impl Merge for RigItem {}
+impl Merge for ClipItem {}
+impl Merge for StripItem {}
+impl Merge for StudioItem {
+    fn merge(&mut self, old: &Self) {
+        self.clips = keep(&old.clips, &self.clips);
+    }
+}
 impl Merge for RowItem {
     fn merge(&mut self, old: &Self) {
         self.cards = keep(&old.cards, &self.cards);
@@ -360,6 +367,7 @@ fn rgb((r, g, b): (u8, u8, u8)) -> Color {
 /// Every app has its own colour, the same wherever it shows, picked from
 /// its cartridge id so a Drums is always the same red on every device; a
 /// modulator is amber, the one colour that always means "moves something".
+/// Red is never an app colour: it means recording, clipping or a kill.
 const APP_HUES: [(u8, u8, u8); 10] = [
     (255, 106, 26),
     (44, 229, 255),
@@ -368,7 +376,7 @@ const APP_HUES: [(u8, u8, u8); 10] = [
     (147, 116, 255),
     (255, 214, 10),
     (0, 255, 163),
-    (255, 77, 77),
+    (200, 160, 255),
     (77, 148, 255),
     (255, 140, 210),
 ];
@@ -419,6 +427,78 @@ fn rigs(s: &Snapshot) -> Vec<RigItem> {
             }
         })
         .collect()
+}
+
+fn rig_name(s: &Snapshot, rig: u32) -> String {
+    s.rigs
+        .iter()
+        .find(|r| r.id == rig)
+        .map_or(String::new(), |r| r.name.to_uppercase())
+}
+
+/// The studio's rows: every instrument with its four clips.
+fn studio(s: &Snapshot) -> Vec<StudioItem> {
+    s.studio
+        .rows
+        .iter()
+        .filter_map(|row| {
+            let m = s.modules.iter().find(|m| m.id == row.source)?;
+            Some(StudioItem {
+                source: int(m.id),
+                title: m.title.as_str().into(),
+                rig: rig_name(s, m.rig).into(),
+                hue: app_hue(m),
+                recorder: row.recorder.is_some(),
+                clips: model(
+                    row.clips
+                        .iter()
+                        .map(|c| ClipItem {
+                            status: c.status.round() as i32,
+                            position: c.position,
+                            queued: c.queued,
+                        })
+                        .collect(),
+                ),
+                writing: row.writing,
+                lanes: i32::try_from(row.lanes).unwrap_or(0),
+                level: m.level,
+                mute: m.mute,
+                solo: m.solo,
+                peak: m.peak,
+            })
+        })
+        .collect()
+}
+
+/// The Mix page: every app that makes or passes audio, rig by rig.
+fn strips(s: &Snapshot) -> Vec<StripItem> {
+    let mut out = Vec::new();
+    for rig in &s.rigs {
+        let mut first = true;
+        for m in s
+            .modules
+            .iter()
+            .filter(|m| m.rig == rig.id && m.kind != "modulator")
+        {
+            out.push(StripItem {
+                id: int(m.id),
+                title: m.title.as_str().into(),
+                rig: if first {
+                    rig.name.to_uppercase().into()
+                } else {
+                    "".into()
+                },
+                hue: app_hue(m),
+                level: (m.level / 1.5).clamp(0.0, 1.0),
+                mute: m.mute,
+                solo: m.solo,
+                peak: m.peak,
+                first,
+            });
+            first = false;
+        }
+    }
+    out
 }
 
 /// The open rig's chain view: one row per chain (sound first, then what it
@@ -861,6 +941,19 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
         s.modules.iter().filter(|m| here(m)).map(tinted).collect()
     );
     sync!(window, get_rigs, set_rigs, rigs(s));
+    window.set_studio_bpm(s.studio.bpm as f32);
+    window.set_studio_bar(i32::try_from(s.studio.bar).unwrap_or(0));
+    window.set_studio_beat(i32::try_from(s.studio.beat).unwrap_or(0));
+    window.set_studio_bars(i32::try_from(s.studio.bars).unwrap_or(1));
+    window.set_studio_click(s.studio.click);
+    window.set_tempo_locked(s.studio.tempo_locked);
+    let screen = window.get_screen();
+    if screen == 9 {
+        sync!(window, get_studio_rows, set_studio_rows, studio(s));
+    }
+    if screen == 10 {
+        sync!(window, get_mix_strips, set_mix_strips, strips(s));
+    }
     window.set_in_rig(s.current_rig.is_some());
     if let Some(r) = s.current_rig {
         let at = s.rigs.iter().position(|x| x.id == r);
@@ -1373,6 +1466,28 @@ pub fn run(setup: Setup) -> Result<(), String> {
             solo,
         }
     });
+    send!(on_tempo, |bpm: f32| Command::Tempo(f64::from(bpm.round())));
+    send!(on_bars, |b: i32| Command::Bars(
+        u32::try_from(b).unwrap_or(0)
+    ));
+    send!(on_click, |on: bool| Command::Click(on));
+    send!(on_clip_pressed, |src: i32, clip: i32, mode: i32| {
+        Command::Clip {
+            source: id(src),
+            clip: index(clip),
+            action: match mode {
+                1 => rove_device::studio::ClipAction::Undo,
+                2 => rove_device::studio::ClipAction::Clear,
+                _ => rove_device::studio::ClipAction::Press,
+            },
+        }
+    });
+    send!(on_scene, |n: i32| Command::Scene(usize::try_from(n).ok()));
+    send!(on_write, |app: i32, on: bool| Command::Write {
+        app: id(app),
+        on
+    });
+    send!(on_clear_write, |app: i32| Command::ClearWrite(id(app)));
     send!(on_add_alone, |app: SharedString, r: i32| {
         Command::AddAlone {
             id: app.to_string(),
