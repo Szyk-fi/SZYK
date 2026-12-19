@@ -177,6 +177,36 @@ class LibraryTest(unittest.TestCase):
         e = library.ollama_embedder("http://x", post=tags(["nomic-embed-text:latest"]))
         self.assertEqual(e(["a", "b", "c"]), [[1.0, 0.0]] * 3)
 
+    def test_learn_many_skips_finished_topics_and_survives_a_failure(self):
+        import io, contextlib
+        root, store, d = tempfile.mkdtemp(), tempfile.mkdtemp(), tempfile.mkdtemp()
+        topics = os.path.join(d, "t.txt")
+        with open(topics, "w") as fh:
+            fh.write("# comment\ngranular\nreverb\nneverheard\n")
+        open(os.path.join(root, "reverb.md"), "w").close()  # already learned
+        calls = []
+        real = skills.learn
+        def fake(topic, *a, **kw):
+            calls.append(topic)
+            if topic == "granular":
+                raise SystemExit("nothing found")
+            return {}
+        skills.learn = fake
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.main(["learn-many", topics, "--root", root, "--store", store])
+        finally:
+            skills.learn = real
+        self.assertEqual(calls, ["granular", "neverheard"])
+        self.assertIn("learned 1 topics, 1 failed, 1 already had notes", out.getvalue())
+
+    def test_the_topic_list_is_about_a_hundred_unique_lines(self):
+        with open(os.path.join(skills.HERE, "topics.txt")) as fh:
+            t = [l.strip() for l in fh if l.strip() and not l.startswith("#")]
+        self.assertGreaterEqual(len(t), 100)
+        self.assertEqual(len(t), len(set(t)))
+
 
 if __name__ == "__main__":
     unittest.main()

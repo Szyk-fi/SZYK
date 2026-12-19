@@ -444,6 +444,15 @@ def main(argv=None):
     l.add_argument("--mine", help="folder of your own files; default <store>/my-files")
     ls = sub.add_parser("list", help="list skill packs")
     ls.add_argument("--root", default=default_root())
+    lm = sub.add_parser("learn-many", help="learn every topic in a file, one after another (skips finished ones)")
+    lm.add_argument("topics", help="a text file, one topic per line; # lines are comments")
+    lm.add_argument("--root", default=default_root())
+    lm.add_argument("--store")
+    lm.add_argument("--max-chunks", type=int, default=24)
+    lm.add_argument("--wiki", type=int, default=8)
+    lm.add_argument("--papers", type=int, default=8)
+    lm.add_argument("--redo", action="store_true", help="learn topics again even if their note exists")
+    lm.add_argument("--schema", default=os.path.join(HERE, "checklist_schema.json"))
     lb = sub.add_parser("library", help="the curated source library: list it, or download it to the drive")
     lb.add_argument("action", choices=["list", "fetch"])
     lb.add_argument("--dest", help="default <store>/library")
@@ -457,6 +466,22 @@ def main(argv=None):
         print(f"learned {s['phrase']!r} from {s['sources']} sources ({s['from_library']} from your files and the library): "
               f"{len(s['techniques'])} techniques, {len(s['parameters'])} parameters")
         print(note_path(a.root, slug(a.phrase)))
+    elif a.cmd == "learn-many":
+        with open(a.topics) as fh:
+            todo = [l.strip() for l in fh if l.strip() and not l.lstrip().startswith("#")]
+        done = failed = 0
+        for i, topic in enumerate(todo, 1):
+            if not a.redo and (os.path.exists(os.path.join(a.root, slug(topic) + ".md"))
+                               or os.path.exists(os.path.join(a.root, slug(topic) + ".disabled"))):
+                continue
+            print(f"[{i}/{len(todo)}] {topic}", flush=True)
+            try:
+                learn(topic, a.root, [], 0, a.wiki, a.papers, a.max_chunks, a.schema, store=a.store)
+                done += 1
+            except (Exception, SystemExit) as e:  # one topic failing (Ollama busy, nothing found) must not end the night
+                failed += 1
+                print(f"  failed: {e}", flush=True)
+        print(f"learned {done} topics, {failed} failed, {len(todo) - done - failed} already had notes")
     elif a.cmd == "library":
         import library as lib_mod
         lib = lib_mod.load()
