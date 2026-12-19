@@ -297,3 +297,25 @@ fn bad_queue_and_length_values_are_refused() {
     assert!(Looper::with_seconds([1.0; TRACKS], 0.0, 0).is_none());
     assert!(Looper::with_seconds([1.0; TRACKS], 0.0, MAX_SECONDS + 1).is_none());
 }
+
+#[test]
+fn an_eight_track_looper_records_on_its_last_track_and_refuses_a_ninth() {
+    let mut l = Looper::with_tracks(&[1.0; MAX_TRACKS], 0.0, 2).expect("looper");
+    l.prepare(CONFIG).expect("prepare");
+    let mut clock = 0;
+    mode(&mut l, 7, RECORD);
+    run(&mut l, 500, 64, &mut clock, true);
+    mode(&mut l, 7, PLAY);
+    assert_eq!(l.report(7 * 4 + STATUS), Some(PLAYING));
+    assert!(
+        !l.set_parameter(8 * 4 + MODE, 2.0),
+        "there is no ninth track"
+    );
+    assert!(Looper::with_tracks(&[1.0; MAX_TRACKS + 1], 0.0, 2).is_none());
+    let four = looper();
+    assert_eq!(
+        four.report(4 * 4 + STATUS),
+        None,
+        "a four-track looper has four"
+    );
+}

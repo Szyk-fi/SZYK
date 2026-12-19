@@ -29,7 +29,9 @@ mod numbers;
 pub use numbers::*;
 
 pub struct Looper {
-    tracks: [Track; TRACKS],
+    tracks: [Track; MAX_TRACKS],
+    /// Tracks in use; the rest never get buffers and ignore commands.
+    count: usize,
     dry: f32,
     dry_ramp: Ramp,
     now: u64,
@@ -40,7 +42,7 @@ pub struct Looper {
     seconds: usize,
     queue_in: u64,
     /// A command waiting for its frame: (mode, value of `now` it fires at).
-    pending: [Option<(u8, u64)>; TRACKS],
+    pending: [Option<(u8, u64)>; MAX_TRACKS],
     record_frames: usize,
 }
 
@@ -51,17 +53,24 @@ impl Looper {
 
     /// A looper whose tracks hold `seconds` each (1..=MAX_SECONDS).
     pub fn with_seconds(levels: [f32; TRACKS], dry: f32, seconds: usize) -> Option<Self> {
+        Self::with_tracks(&levels, dry, seconds)
+    }
+
+    /// A looper of `levels.len()` tracks (1..=MAX_TRACKS), `seconds` each.
+    pub fn with_tracks(levels: &[f32], dry: f32, seconds: usize) -> Option<Self> {
         if !levels.iter().chain([&dry]).all(|v| (0.0..=1.0).contains(v))
             || !(1..=MAX_SECONDS).contains(&seconds)
+            || !(1..=MAX_TRACKS).contains(&levels.len())
         {
             return None;
         }
         Some(Self {
             seconds,
+            count: levels.len(),
             queue_in: 0,
-            pending: [None; TRACKS],
+            pending: [None; MAX_TRACKS],
             record_frames: 0,
-            tracks: levels.map(Track::new),
+            tracks: std::array::from_fn(|t| Track::new(levels.get(t).copied().unwrap_or(0.0))),
             dry,
             dry_ramp: Ramp::new(dry),
             now: 0,
@@ -72,7 +81,10 @@ impl Looper {
     }
 
     fn command(&mut self, t: usize, mode: u8) {
-        if self.queue_in > 0 && t < TRACKS {
+        if t >= self.count {
+            return;
+        }
+        if self.queue_in > 0 {
             self.pending[t] = Some((mode, self.now.wrapping_add(self.queue_in)));
             self.queue_in = 0;
             return;
@@ -199,14 +211,14 @@ impl Processor for Looper {
         self.rate = config.sample_rate as f32;
         self.smoothing = (self.rate * 0.01).round() as u32;
         let frames = config.sample_rate as usize * self.seconds;
-        for track in &mut self.tracks {
+        for track in self.tracks.iter_mut().take(self.count) {
             *track = Track::new(track.gain);
             track.buffers = [vec![0.0; frames * 2], vec![0.0; frames * 2]];
         }
         self.dry_ramp = Ramp::new(self.dry);
         self.now = 0;
         self.base = 0;
-        self.pending = [None; TRACKS];
+        self.pending = [None; MAX_TRACKS];
         Ok(())
     }
 
@@ -215,7 +227,7 @@ impl Processor for Looper {
             track.restore_chunk();
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            for t in 0..TRACKS {
+            for t in 0..self.count {
                 if let Some((mode, at)) = self.pending[t] {
                     if at == self.now {
                         self.run(t, mode);
@@ -315,7 +327,7 @@ impl Processor for Looper {
                 self.dry = value;
                 self.dry_ramp.set(value, self.smoothing)
             }
-            _ if (id as usize) < TRACKS * 4 => {
+            _ if (id as usize) < self.count * 4 => {
                 let t = id as usize / 4;
                 match id % 4 {
                     MODE if (0.0..=5.0).contains(&value) => {
@@ -340,11 +352,11 @@ impl Processor for Looper {
         if id == BASE_SECONDS {
             return Some(self.base as f32 / self.rate.max(1.0));
         }
-        if (QUEUED..QUEUED + TRACKS as u32).contains(&id) {
+        if (QUEUED..QUEUED + self.count as u32).contains(&id) {
             let t = (id - QUEUED) as usize;
             return Some(f32::from(u8::from(self.pending[t].is_some())));
         }
-        if (id as usize) < TRACKS * 4 {
+        if (id as usize) < self.count * 4 {
             return self.track_report(id as usize / 4, id % 4);
         }
         None
