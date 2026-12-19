@@ -3,15 +3,7 @@ use super::parameters::*;
 
 pub const SECONDS: usize = 60;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum State {
-    #[default]
-    Empty,
-    Recording,
-    Playing,
-    Overdub,
-    Stopped,
-}
+use rove_sdk::{PhraseAudio, PhraseState as State};
 
 pub struct Phrase {
     base: Vec<[f32; 2]>,
@@ -23,6 +15,7 @@ pub struct Phrase {
     playhead: f64,
     rate: u32,
     record_beat: usize,
+    finish_at: Option<(usize, bool)>,
 }
 
 impl Phrase {
@@ -38,6 +31,7 @@ impl Phrase {
             playhead: 0.0,
             rate,
             record_beat: 1,
+            finish_at: None,
         }
     }
 
@@ -55,13 +49,24 @@ impl Phrase {
         self.epoch = self.epoch.saturating_add(1);
     }
 
-    fn close(&mut self, v: &Values) {
-        if v[QUANTIZE] >= 0.5 {
+    /// Finish on the nearest attainable whole beat. When rounding up,
+    /// keep recording the actual input until the boundary arrives.
+    fn request_close(&mut self, v: &Values, stop: bool) {
+        if v[QUANTIZE] >= 0.5 && self.len > 0 {
             let beat = self.record_beat;
-            if self.len >= beat {
-                self.len -= self.len % beat;
+            let nearest = ((self.len + beat / 2) / beat).max(1) * beat;
+            let target = nearest.min(self.base.len() / beat * beat).max(1);
+            if target > self.len {
+                self.finish_at = Some((target, stop));
+                return;
             }
+            self.len = target;
         }
+        self.close(v, stop);
+    }
+
+    fn close(&mut self, v: &Values, stop: bool) {
+        self.finish_at = None;
         self.playhead = if v[LOOP_REVERSE] >= 0.5 && self.len > 0 {
             (self.len - 1) as f64
         } else {
@@ -69,6 +74,8 @@ impl Phrase {
         };
         self.state = if self.len == 0 {
             State::Empty
+        } else if stop {
+            State::Stopped
         } else if v[LOOP_ORDER] >= 0.5 && v[LOOP_BURST] < 0.5 {
             State::Overdub
         } else {
@@ -81,28 +88,25 @@ impl Phrase {
         match command {
             1 => {
                 self.invalidate_dub();
+                self.finish_at = None;
                 self.record_beat = beat_frames(v, self.rate).round().max(1.0) as usize;
                 self.len = 0;
                 self.playhead = 0.0;
                 self.state = State::Recording;
             }
-            2 if self.state == State::Recording => self.close(v),
+            2 if self.state == State::Recording => self.request_close(v, false),
             2 if self.len > 0 => self.state = State::Playing,
             3 if self.len > 0 && self.state == State::Playing && v[LOOP_BURST] < 0.5 => {
                 self.state = State::Overdub;
             }
-            4 if self.state == State::Recording => {
-                self.close(v);
-                if self.len > 0 {
-                    self.state = State::Stopped;
-                }
-            }
+            4 if self.state == State::Recording => self.request_close(v, true),
             4 if self.len > 0 => self.state = State::Stopped,
             5 => self.invalidate_dub(),
             6 => {
                 self.invalidate_dub();
                 self.len = 0;
                 self.state = State::Empty;
+                self.finish_at = None;
                 self.playhead = 0.0;
             }
             _ => {}
@@ -118,14 +122,43 @@ impl Phrase {
         [base[0] + dub[0], base[1] + dub[1]].map(|x| x.clamp(-1.0, 1.0))
     }
 
+    pub fn export(&self) -> Option<PhraseAudio> {
+        if self.state == State::Recording || self.state == State::Overdub {
+            return None;
+        }
+        Some(PhraseAudio {
+            sample_rate: self.rate,
+            frames: (0..self.len).map(|i| self.frame(i)).collect(),
+        })
+    }
+
+    pub fn import(&mut self, audio: &PhraseAudio, v: &Values) -> bool {
+        if audio.sample_rate != self.rate
+            || audio.frames.len() > self.base.len()
+            || audio.frames.iter().flatten().any(|x| !(-1.0..=1.0).contains(x))
+        {
+            return false;
+        }
+        self.invalidate_dub();
+        self.finish_at = None;
+        self.len = audio.frames.len();
+        self.base[..self.len].copy_from_slice(&audio.frames);
+        self.close(v, true);
+        true
+    }
+
     pub fn tick(&mut self, input: [f32; 2], v: &Values) -> [f32; 2] {
         if self.state == State::Recording {
             if let Some(slot) = self.base.get_mut(self.len) {
                 *slot = input;
                 self.len += 1;
             }
-            if self.len == self.base.len() {
-                self.close(v);
+            if let Some((target, stop)) = self.finish_at {
+                if self.len >= target {
+                    self.close(v, stop);
+                }
+            } else if self.len == self.base.len() {
+                self.request_close(v, false);
             }
             return [0.0; 2];
         }
@@ -150,25 +183,27 @@ impl Phrase {
             (a[0] + frac * (b[0] - a[0])) * gain,
             (a[1] + frac * (b[1] - a[1])) * gain,
         ];
-        // Record overdubs at unity forward speed to avoid skipped or repeatedly
-        // overwritten slots; altered-speed playback is still available.
-        if self.state == State::Overdub
-            && loop_speed(v) == 1.0
-            && v[LOOP_BURST] < 0.5
-            && v[LOOP_REVERSE] < 0.5
-            && self.epoch != u64::MAX
-        {
-            if let (Some(tag), Some(dub)) = (self.tags.get_mut(index), self.dub.get_mut(index)) {
-                if *tag != self.epoch {
-                    *tag = self.epoch;
-                    *dub = [0.0; 2];
+        let direction = if v[LOOP_REVERSE] >= 0.5 { -1.0 } else { 1.0 };
+        // At non-unity speeds, cover skipped frames at fast rates and scale
+        // repeated contributions at slow rates. Processing remains bounded.
+        let speed = loop_speed(v);
+        if self.state == State::Overdub && v[LOOP_BURST] < 0.5 && self.epoch != u64::MAX {
+            let count = (speed.ceil() as usize).min(self.len);
+            for offset in 0..count {
+                let slot = if direction > 0.0 {
+                    (index + offset) % self.len
+                } else {
+                    (index + self.len - offset) % self.len
+                };
+                if self.tags[slot] != self.epoch {
+                    self.tags[slot] = self.epoch;
+                    self.dub[slot] = [0.0; 2];
                 }
-                for (value, sample) in dub.iter_mut().zip(input) {
-                    *value = (*value + sample).clamp(-1.0, 1.0);
+                for (value, sample) in self.dub[slot].iter_mut().zip(input) {
+                    *value = (*value + sample * speed.min(1.0)).clamp(-1.0, 1.0);
                 }
             }
         }
-        let direction = if v[LOOP_REVERSE] >= 0.5 { -1.0 } else { 1.0 };
         self.playhead =
             (self.playhead + direction * f64::from(loop_speed(v))).rem_euclid(self.len as f64);
         // Floating-point rem_euclid may round to the upper endpoint.

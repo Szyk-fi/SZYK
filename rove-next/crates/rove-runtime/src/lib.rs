@@ -1,5 +1,6 @@
 //! Control-plane application infrastructure. No device or UI host yet.
 mod afterimage_app;
+pub mod afterimage_bank;
 pub mod afterimage_midi;
 pub mod app_host;
 pub mod arrangement;

@@ -58,3 +58,43 @@ fn full_manual_controller_table_is_mapped() {
     assert_eq!(program(61), None);
     assert_eq!(cc(0, 0), None);
 }
+
+#[test]
+fn live_actions_and_persisted_stereo_phrase_survive_scene_changes() {
+    use rove_runtime::{afterimage_bank::Bank, app_host::Host, cartridge_store::Store};
+    use rove_sdk::PhraseState;
+    let registry = builtins::registry().expect("registry");
+    let package = Cartridge::decode(&registry, include_str!("../../../cartridges/rove_afterimage-1.roveapp")).expect("package");
+    let root = std::env::temp_dir().join(format!("rove-afterimage-bank-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let store = Store::open(&root.join("cartridges")).expect("store");
+    let bank = Bank::open(&root.join("user")).expect("bank");
+    store.install(&registry, &package).expect("install");
+    let mut host = Host::new().expect("host");
+    let id = host.launch(&registry, &store, "rove_afterimage", 1).expect("launch");
+    host.action(&registry, id, "loop_1").expect("record");
+    let (mut l, mut r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
+    host.render(&mut l, &mut r).expect("render");
+    host.action(&registry, id, "scene_4").expect("scene");
+    host.render(&mut l, &mut r).expect("render");
+    host.action(&registry, id, "loop_2").expect("play");
+    assert_eq!(host.afterimage_status(id), Some((PhraseState::Playing, TARGET.max_frames * 2)));
+    let mut saved = host.afterimage_capture(id).expect("capture");
+    saved.audio.frames[0] = [0.25, -0.5];
+    bank.save(15, &saved).expect("save");
+    assert!(bank.save(16, &saved).is_err());
+    assert!(bank.load(0).expect("empty").is_none());
+    host.action(&registry, id, "loop_6").expect("erase");
+    host.afterimage_scene(id, 1, 2).expect("change");
+    let persisted = Bank::open(&root.join("user")).expect("reopen").load(15).expect("read").expect("preset");
+    assert_eq!(saved, persisted);
+    host.afterimage_recall(&registry, id, &persisted).expect("recall");
+    assert_eq!(host.state(id).expect("state").get("scene"), Some(3.0));
+    assert_eq!(host.afterimage_status(id), Some((PhraseState::Stopped, TARGET.max_frames * 2)));
+    assert_eq!(host.afterimage_capture(id).expect("capture").audio, saved.audio);
+    host.action(&registry, id, "loop_1").expect("record");
+    host.render(&mut l, &mut r).expect("render");
+    host.action(&registry, id, "loop_1").expect("retrigger");
+    assert_eq!(host.afterimage_status(id), Some((PhraseState::Recording, 0)));
+    let _ = std::fs::remove_dir_all(root);
+}

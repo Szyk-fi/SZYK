@@ -17,7 +17,41 @@ pub enum PrepareError {
     Unsupported,
 }
 
+/// Optional prepared phrase storage. Only access on the non-callback control
+/// plane, with rendering paused; snapshots may allocate and copy audio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhraseAudio {
+    pub sample_rate: u32,
+    pub frames: Vec<[f32; 2]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhraseState {
+    Empty,
+    Recording,
+    Playing,
+    Overdub,
+    Stopped,
+}
+
 pub trait Processor: Send {
+    /// An optional phrase recorder's current status and length.
+    fn phrase_status(&self) -> Option<(PhraseState, usize)> {
+        None
+    }
+
+    /// Export a completed, mixed-down stereo phrase outside rendering.
+    /// None means unsupported, unprepared, or currently recording.
+    fn export_phrase(&self) -> Option<PhraseAudio> {
+        None
+    }
+
+    /// Restore a complete phrase outside rendering. Reject invalid data
+    /// without altering the current phrase. A successful import is stopped.
+    fn import_phrase(&mut self, _audio: &PhraseAudio) -> bool {
+        false
+    }
+
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError>;
     /// Equal-length stereo planes, in place. No allocations, locks, IO or panic.
     /// A processor must support any length from one to max_frames, and its

@@ -6,7 +6,7 @@ mod post;
 mod scenes;
 
 pub use parameters::*;
-pub use phrase::State as PhraseState;
+pub use rove_sdk::PhraseState;
 pub use scenes::{COLORS, NAMES};
 
 use crate::{capture::Capture, live_granular::LiveGranular};
@@ -14,7 +14,7 @@ use hold::Hold;
 use phrase::Phrase;
 use post::Post;
 use rove_dsp::{finite_sample, Ramp};
-use rove_sdk::{AudioConfig, PrepareError, Processor};
+use rove_sdk::{AudioConfig, PhraseAudio, PrepareError, Processor};
 use scenes::Scheduler;
 
 const HISTORY_SECONDS: usize = 4;
@@ -239,6 +239,18 @@ impl Afterimage {
 }
 
 impl Processor for Afterimage {
+    fn phrase_status(&self) -> Option<(PhraseState, usize)> {
+        self.prepared.as_ref().map(|p| (p.phrase.state(), p.phrase.frames()))
+    }
+
+    fn export_phrase(&self) -> Option<PhraseAudio> {
+        self.prepared.as_ref()?.phrase.export()
+    }
+
+    fn import_phrase(&mut self, audio: &PhraseAudio) -> bool {
+        self.prepared.as_mut().is_some_and(|p| p.phrase.import(audio, &self.values))
+    }
+
     fn prepare(&mut self, config: AudioConfig) -> Result<(), PrepareError> {
         if !(8000..=192000).contains(&config.sample_rate) || config.max_frames == 0 {
             return Err(PrepareError::InvalidConfig);

@@ -132,7 +132,11 @@ fn beat_trim_burst_and_reverse() {
         effect.process(&mut [0.2; 128], &mut [-0.2; 128]);
     }
     set(&mut effect, LOOP_COMMAND, 2.0);
-    assert_eq!(effect.phrase_frames(), 4000);
+    assert_eq!(effect.phrase_state(), PhraseState::Recording);
+    for _ in 0..15 {
+        effect.process(&mut [0.2; 128], &mut [-0.2; 128]);
+    }
+    assert_eq!(effect.phrase_frames(), 8000);
     set(&mut effect, LOOP_COMMAND, 3.0);
     assert_eq!(effect.phrase_state(), PhraseState::Playing);
     set(&mut effect, LOOP_REVERSE, 1.0);
@@ -187,4 +191,23 @@ fn dry_mix_and_hard_bypass_pass_stereo() {
         assert_eq!(l, [0.2; 128]);
         assert_eq!(r, [-0.1; 128]);
     }
+}
+
+#[test]
+fn completed_phrase_exports_stereo_and_validates_import_before_mutation() {
+    let mut fx = prepared(&[(MIX, 0.0), (LOOP_ENABLE, 1.0)]);
+    set(&mut fx, LOOP_COMMAND, 1.0);
+    fx.process(&mut [0.25; 128], &mut [-0.5; 128]);
+    assert!(fx.export_phrase().is_none());
+    set(&mut fx, LOOP_COMMAND, 2.0);
+    let saved = fx.export_phrase().expect("completed");
+    assert_eq!(saved.frames, vec![[0.25, -0.5]; 128]);
+    let mut invalid = saved.clone();
+    invalid.frames[0][0] = f32::NAN;
+    assert!(!fx.import_phrase(&invalid));
+    assert_eq!(fx.export_phrase().expect("unchanged"), saved);
+    set(&mut fx, LOOP_COMMAND, 6.0);
+    assert!(fx.import_phrase(&saved));
+    assert_eq!(fx.phrase_state(), PhraseState::Stopped);
+    assert_eq!(fx.export_phrase().expect("restored"), saved);
 }
