@@ -122,10 +122,10 @@ fn operator_pcm_survives_focus_changes_and_session_restore() {
     assert_eq!(rows[1], rows[8]);
     let system = run(b"system\nlaunch reference_poly 1\nsystem\nhome\norientation portrait\nsystem\nsuspend 0\nsystem\nquit\n");
     let rows: Vec<_> = system.lines().collect();
-    assert_eq!(rows[0], "ok system 0 1920 1080 - 0 0 64 0 256");
-    assert_eq!(rows[2], "ok system 1 1920 1080 0 1 1 64 0 256");
-    assert_eq!(rows[5], "ok system 3 1080 1920 - 1 1 64 0 256");
-    assert_eq!(rows[7], "ok system 3 1080 1920 - 0 1 64 0 256");
+    assert_eq!(rows[0], "ok system 0 1920 1080 - 0 0 128 0 256");
+    assert_eq!(rows[2], "ok system 1 1920 1080 0 1 1 128 0 256");
+    assert_eq!(rows[5], "ok system 3 1080 1920 - 1 1 128 0 256");
+    assert_eq!(rows[7], "ok system 3 1080 1920 - 0 1 128 0 256");
     let visual = run(b"visual\nlaunch reactive_poly 1\nvisual\nset 0 gain 0.25\nvisual\nnote 0 69 127\nrender-pcm\ntelemetry\nhome\nvisual\nquit\n");
     let rows: Vec<_> = visual.lines().collect();
     assert!(rows[0].starts_with("error "));
