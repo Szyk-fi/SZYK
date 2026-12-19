@@ -14,7 +14,10 @@ pub enum Message {
 }
 
 fn parameter(id: usize, value: f32) -> Message {
-    Message::Parameter { id: id as u32, value }
+    Message::Parameter {
+        id: id as u32,
+        value,
+    }
 }
 
 fn linear(id: usize, value: u8) -> Message {
@@ -78,7 +81,12 @@ pub fn program(number: u8) -> Option<Message> {
     if (1..=44).contains(&number) {
         let n = number - 1;
         let scene = [8, 7, 6, 2, 1, 0, 3, 4, 5, 9, 10][usize::from(n / 4)];
-        return Some(Message::Scene { scene, variant: n % 4 });
+        return Some(Message::Scene {
+            scene,
+            variant: n % 4,
+        });
     }
-    (45..=60).contains(&number).then(|| Message::UserSlot(number - 45))
+    (45..=60)
+        .contains(&number)
+        .then(|| Message::UserSlot(number - 45))
 }

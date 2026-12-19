@@ -50,7 +50,12 @@ static CONTROLS: [Control; BOUNDS.len()] = [
     control(SPACE, "space", "Reverb blend", "linear"),
     control(ROOM, "room", "Reverb character I-IV", "index"),
     control(MIX, "mix", "Dry / wet", "linear"),
-    control(LOOP_COMMAND, "loop_command", "Loop transport command (0-6)", "index"),
+    control(
+        LOOP_COMMAND,
+        "loop_command",
+        "Loop transport command (0-6)",
+        "index",
+    ),
     control(LOOP_LEVEL, "loop_level", "Loop level", "linear"),
     control(LOOP_SPEED, "loop_speed", "Continuous loop speed", "ratio"),
     control(LOOP_REVERSE, "loop_reverse", "Reverse loop", "index"),
@@ -59,14 +64,24 @@ static CONTROLS: [Control; BOUNDS.len()] = [
     control(LOOP_ONLY, "loop_only", "Loop only", "index"),
     control(BYPASS, "bypass", "Bypass effect", "index"),
     control(TRAILS, "trails", "Bypass trails", "index"),
-    control(EFFECT_LEVEL, "effect_level", "Effect output level", "linear"),
+    control(
+        EFFECT_LEVEL,
+        "effect_level",
+        "Effect output level",
+        "linear",
+    ),
     control(LOOP_ENABLE, "loop_enable", "Looper active", "index"),
     control(LOOP_FADE, "loop_fade", "Loop fade time", "s"),
     control(LOOP_SHAPE, "loop_shape", "Loop fade direction", "index"),
     control(LOOP_BURST, "loop_burst", "Burst mode", "index"),
     control(LOOP_ORDER, "loop_order", "Record then overdub", "index"),
     control(SPEED_MODE, "speed_mode", "Stepped speed mode", "index"),
-    control(STEPPED_SPEED, "stepped_speed", "Stepped loop ratio (0-4)", "index"),
+    control(
+        STEPPED_SPEED,
+        "stepped_speed",
+        "Stepped loop ratio (0-4)",
+        "index",
+    ),
 ];
 
 static DESCRIPTOR: Descriptor = Descriptor {

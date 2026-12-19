@@ -79,7 +79,10 @@ pub fn defaults() -> Values {
 }
 
 pub const fn smoothing_ms(id: usize) -> f32 {
-    if matches!(id, MIX | LOOP_LEVEL | FILTER | RESONANCE | REPEATS | SPACE | EFFECT_LEVEL) {
+    if matches!(
+        id,
+        MIX | LOOP_LEVEL | FILTER | RESONANCE | REPEATS | SPACE | EFFECT_LEVEL
+    ) {
         10.0
     } else {
         0.0

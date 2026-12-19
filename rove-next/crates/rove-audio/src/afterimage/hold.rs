@@ -34,10 +34,13 @@ impl Hold {
             self.capture.record(input);
             return input;
         }
-        let sample = self.capture.read(self.start + self.cursor).unwrap_or([0.0; 2]);
+        let sample = self
+            .capture
+            .read(self.start + self.cursor)
+            .unwrap_or([0.0; 2]);
         let fade = self.fade.min(self.length / 4).max(1);
-        let amplitude = (self.cursor.min(self.length - 1 - self.cursor) as f32 / fade as f32)
-            .min(1.0);
+        let amplitude =
+            (self.cursor.min(self.length - 1 - self.cursor) as f32 / fade as f32).min(1.0);
         self.cursor = (self.cursor + 1) % self.length;
         sample.map(|x| x * amplitude)
     }

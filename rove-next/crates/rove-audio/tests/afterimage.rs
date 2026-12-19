@@ -55,12 +55,21 @@ fn all_44_scene_variations_generate_distinct_finite_wet_audio() {
                 (DIVISION, 3.0),
             ]);
             let output = run(&mut effect, 24_000, 128);
-            assert!(output.iter().flatten().all(|v| v.is_finite() && v.abs() <= 1.0));
-            assert!(output.iter().flatten().any(|v| v.abs() > 0.001), "scene {scene}, variant {variant}");
+            assert!(output
+                .iter()
+                .flatten()
+                .all(|v| v.is_finite() && v.abs() <= 1.0));
+            assert!(
+                output.iter().flatten().any(|v| v.abs() > 0.001),
+                "scene {scene}, variant {variant}"
+            );
             let signature = output.iter().flatten().fold(0_u64, |hash, v| {
                 hash.rotate_left(5) ^ u64::from(v.to_bits())
             });
-            assert!(signatures.insert(signature), "duplicate render: {scene}/{variant}");
+            assert!(
+                signatures.insert(signature),
+                "duplicate render: {scene}/{variant}"
+            );
         }
     }
 }
@@ -77,11 +86,7 @@ fn partition_invariance_and_parameter_rejection() {
 
 #[test]
 fn loop_record_layer_undo_pause_resume_and_erase() {
-    let mut effect = prepared(&[
-        (MIX, 0.0),
-        (LOOP_ENABLE, 1.0),
-        (LOOP_LEVEL, 1.0),
-    ]);
+    let mut effect = prepared(&[(MIX, 0.0), (LOOP_ENABLE, 1.0), (LOOP_LEVEL, 1.0)]);
     set(&mut effect, LOOP_COMMAND, 1.0);
     for _ in 0..8 {
         effect.process(&mut [0.2; 128], &mut [-0.2; 128]);

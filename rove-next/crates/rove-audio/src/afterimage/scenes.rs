@@ -4,8 +4,17 @@ use crate::{grain_effect::delay_for, granular::Envelope, live_granular::LiveSpec
 use rove_dsp::stmlib::Random;
 
 pub const NAMES: [&str; 11] = [
-    "Braid", "Shuffle", "Pitch Tide", "Mist", "Orbit", "Cascade",
-    "Scatter", "Cutaway", "Steps", "Lattice", "Refraction",
+    "Braid",
+    "Shuffle",
+    "Pitch Tide",
+    "Mist",
+    "Orbit",
+    "Cascade",
+    "Scatter",
+    "Cutaway",
+    "Steps",
+    "Lattice",
+    "Refraction",
 ];
 
 pub const COLORS: [&str; 4] = ["I", "II", "III", "IV"];
@@ -67,7 +76,13 @@ impl Scheduler {
         false
     }
 
-    pub fn grain(&mut self, v: &Values, rate: u32, history: usize, wobble: f32) -> Option<LiveSpec> {
+    pub fn grain(
+        &mut self,
+        v: &Values,
+        rate: u32,
+        history: usize,
+        wobble: f32,
+    ) -> Option<LiveSpec> {
         let scene = v[SCENE].round() as usize;
         let color = v[COLOR].round() as usize;
         let beat = beat_frames(v, rate) * division(v);
@@ -88,7 +103,11 @@ impl Scheduler {
             (2, 0) => (0.1 + t * 0.24, 0.5 + 0.5 * cycle, 0.08),
             (2, 1) => (0.1 + t * 0.24, 0.5 + 1.5 * cycle, 0.08),
             (2, 2) => (0.1 + t * 0.24, 1.0 + cycle, 0.08),
-            (2, _) => (0.1 + t * 0.24, 0.5 + 1.5 * if n % 2 == 0 { cycle } else { 1.0 - cycle }, 0.08),
+            (2, _) => (
+                0.1 + t * 0.24,
+                0.5 + 1.5 * if n % 2 == 0 { cycle } else { 1.0 - cycle },
+                0.08,
+            ),
             (3, 0) => (0.08 + t * 0.28, 1.0, 0.04),
             (3, 1) => (0.04 + t * 0.32, 0.96 + random * 0.08, random * d),
             (3, 2) => (0.04 + t * 0.32, [1.0, 2.0][n % 2], random * d),
@@ -100,7 +119,11 @@ impl Scheduler {
             (5, 0) => (0.05 + t * 0.2, 1.0, 0.015),
             (5, 1) => (0.1 + t * 0.25, 0.99 + random * 0.02, 0.02),
             (5, 2) => (0.05 + t * 0.2, 1.0, 0.015 + 0.03 * (n % 8) as f32),
-            (5, _) => (0.05 + t * 0.2, [1.0, 2.0][n % 2], 0.015 + 0.03 * (n % 8) as f32),
+            (5, _) => (
+                0.05 + t * 0.2,
+                [1.0, 2.0][n % 2],
+                0.015 + 0.03 * (n % 8) as f32,
+            ),
             (6, 0) => (0.025 + t * 0.18, 1.0, random * d),
             (6, 1) => (0.025 + t * 0.18, [1.0, 0.5, 1.25, 2.0][n % 4], random * d),
             (6, 2) => (0.1 + t * 0.24, 1.0, random * d),
@@ -111,7 +134,9 @@ impl Scheduler {
             (7, _) => (0.02 + t * 0.14, 0.5 + random * 2.0, random * d),
             (8, color) => {
                 let steps = 2 + (5.0 * d).round() as usize;
-                let ratio = if color == 0 || color == 2 { 1.0 } else {
+                let ratio = if color == 0 || color == 2 {
+                    1.0
+                } else {
                     [1.0, 1.25, 1.5, 1.875, 2.0, 1.5, 1.25][n % steps]
                 };
                 (0.07 + t * 0.13, ratio, 0.04 + 0.015 * (n % steps) as f32)

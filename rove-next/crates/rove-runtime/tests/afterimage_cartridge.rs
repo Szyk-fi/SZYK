@@ -9,7 +9,9 @@ fn effect_registration_package_roundtrip_and_memory_contract() {
     let package = Cartridge::decode(&registry, source).expect("package");
     let canonical = package.encode();
     assert_eq!(
-        Cartridge::decode(&registry, &canonical).expect("roundtrip").encode(),
+        Cartridge::decode(&registry, &canonical)
+            .expect("roundtrip")
+            .encode(),
         canonical
     );
     let caps = resources::capabilities(&package).expect("capability");
@@ -34,11 +36,17 @@ fn full_manual_controller_table_is_mapped() {
     }
     assert_eq!(
         cc(102, 127),
-        Some(Message::Parameter { id: afterimage::BYPASS as u32, value: 0.0 })
+        Some(Message::Parameter {
+            id: afterimage::BYPASS as u32,
+            value: 0.0
+        })
     );
     assert_eq!(
         cc(18, 5),
-        Some(Message::Parameter { id: afterimage::STEPPED_SPEED as u32, value: 4.0 })
+        Some(Message::Parameter {
+            id: afterimage::STEPPED_SPEED as u32,
+            value: 4.0
+        })
     );
     for number in 1..=44 {
         assert!(matches!(program(number), Some(Message::Scene { .. })));

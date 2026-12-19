@@ -65,8 +65,7 @@ impl Prepared {
         Ok(Self {
             rate,
             grains,
-            tap_history: Capture::new(tap_capacity(rate))
-                .ok_or(PrepareError::InvalidConfig)?,
+            tap_history: Capture::new(tap_capacity(rate)).ok_or(PrepareError::InvalidConfig)?,
             hold: Hold::new(rate).ok_or(PrepareError::InvalidConfig)?,
             phrase: Phrase::new(rate),
             post: Post::new(config, v)?,
@@ -121,11 +120,15 @@ impl Prepared {
             && accept
             && self.grains.active() < 24
         {
-            if let Some(spec) = self.scheduler.grain(v, self.rate, self.grains.captured(), wobble) {
+            if let Some(spec) = self
+                .scheduler
+                .grain(v, self.rate, self.grains.captured(), wobble)
+            {
                 let _ = self.grains.spawn(spec);
             }
         }
-        self.grains.set_feedback(if accept { feedback } else { 0.0 });
+        self.grains
+            .set_feedback(if accept { feedback } else { 0.0 });
         let grains = self.grains.tick(input);
         let taps = self.taps(input, v, wobble, feedback);
         let wet = if v[LOOP_ONLY] >= 0.5 {
@@ -164,7 +167,11 @@ impl Prepared {
         let level_fx = self.effect_level.tick();
         let wet = wet.map(|s| (s * level_fx).clamp(-1.0, 1.0));
         let output = if bypass {
-            if v[TRAILS] >= 0.5 { add(dry, wet, mix) } else { dry }
+            if v[TRAILS] >= 0.5 {
+                add(dry, wet, mix)
+            } else {
+                dry
+            }
         } else {
             // In pre mode the raw loop also reaches the dry leg.
             let dry_source = if pre && loop_enabled { source } else { dry };
@@ -181,10 +188,18 @@ impl Prepared {
         let frames = self.rate / 100;
         let value = v[id];
         match id {
-            MIX => { self.mix.set(value, frames); }
-            EFFECT_LEVEL => { self.effect_level.set(value, frames); }
-            LOOP_LEVEL => { self.loop_level.set(value, frames); }
-            REPEATS => { self.feedback.set(value * 0.72, frames); }
+            MIX => {
+                self.mix.set(value, frames);
+            }
+            EFFECT_LEVEL => {
+                self.effect_level.set(value, frames);
+            }
+            LOOP_LEVEL => {
+                self.loop_level.set(value, frames);
+            }
+            REPEATS => {
+                self.feedback.set(value * 0.72, frames);
+            }
             LOOP_COMMAND if value.round() != previous.round() && v[LOOP_ENABLE] >= 0.5 => {
                 self.phrase.command(value.round() as u8, v);
             }
@@ -209,7 +224,9 @@ impl Default for Afterimage {
 
 impl Afterimage {
     pub fn phrase_state(&self) -> PhraseState {
-        self.prepared.as_ref().map_or(PhraseState::Empty, |p| p.phrase.state())
+        self.prepared
+            .as_ref()
+            .map_or(PhraseState::Empty, |p| p.phrase.state())
     }
 
     pub fn phrase_frames(&self) -> usize {

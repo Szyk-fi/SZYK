@@ -169,8 +169,8 @@ impl Phrase {
             }
         }
         let direction = if v[LOOP_REVERSE] >= 0.5 { -1.0 } else { 1.0 };
-        self.playhead = (self.playhead + direction * f64::from(loop_speed(v)))
-            .rem_euclid(self.len as f64);
+        self.playhead =
+            (self.playhead + direction * f64::from(loop_speed(v))).rem_euclid(self.len as f64);
         // Floating-point rem_euclid may round to the upper endpoint.
         if self.playhead >= self.len as f64 {
             self.playhead = 0.0;
