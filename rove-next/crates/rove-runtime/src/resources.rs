@@ -26,8 +26,15 @@ pub struct Capabilities {
     pub program_instructions: usize,
 }
 
+/// A voice patch runs native blocks, not interpreted instructions.
+fn interpreted_source(state: &State) -> Option<&str> {
+    state
+        .program_source()
+        .filter(|_| state.descriptor().id != crate::patch_app::ID)
+}
+
 pub fn instructions(state: &State) -> Result<usize, Error> {
-    state.program_source().map_or(Ok(0), |source| {
+    interpreted_source(state).map_or(Ok(0), |source| {
         Program::decode(source)
             .map(|program| program.instruction_count())
             .map_err(|_| Error::InvalidProgram)
@@ -113,6 +120,14 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
             std::mem::size_of::<rove_audio::quad_ramp::QuadRamp>() as u64
         }
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
+        crate::looper_app::ID => rove_audio::looper::buffer_bytes(rate),
+        crate::looper_app::CLIPS_ID => rove_audio::looper::buffer_bytes_for(
+            rate,
+            crate::looper_app::CLIP_COUNT,
+            crate::looper_app::CLIP_SECONDS,
+        ),
+        // Tracks are loaded later and owned by the deck screen's library.
+        crate::dj_app::ID => std::mem::size_of::<rove_audio::dj::Dj>() as u64,
         crate::texture_app::ID => {
             rove_audio::texture_effect::capture_bytes(rate)
                 + rove_audio::diffusion::buffer_bytes(rate)
@@ -174,6 +189,13 @@ pub fn sample_bank_reservation_bytes() -> u64 {
 
 /// Known interpreter machine storage, excluding allocator overhead.
 pub fn interpreter_payload_bytes(state: &State) -> Result<u64, Error> {
+    if state.descriptor().id == crate::patch_app::ID {
+        return state.program_source().map_or(Ok(0), |source| {
+            rove_audio::voice_patch::Spec::decode(source)
+                .map(|spec| rove_audio::voice_patch::VoicePatch::payload_bytes(&spec))
+                .map_err(|_| Error::InvalidProgram)
+        });
+    }
     state.program_source().map_or(Ok(0), |source| {
         Program::decode(source)
             .map(|program| program.machine_payload_bytes())

@@ -136,6 +136,22 @@ impl Ui {
     /// Every engine control must be visible exactly once across all pages.
     /// Action instructions can affect only validated live controls.
     pub fn decode(descriptor: &'static Descriptor, text: &str) -> Result<Self, Error> {
+        let all = descriptor
+            .controls
+            .iter()
+            .map(|c| c.parameter.id.to_owned())
+            .collect();
+        Self::decode_showing(descriptor, &all, text)
+    }
+
+    /// As `decode`, for an engine whose package uses only some controls (a
+    /// voice patch names the macro slots it wires): exactly those must be
+    /// visible, once each.
+    pub fn decode_showing(
+        descriptor: &'static Descriptor,
+        required: &BTreeSet<String>,
+        text: &str,
+    ) -> Result<Self, Error> {
         if text.len() > crate::cartridge::MAX_BYTES {
             return Err(Error::Capacity);
         }
@@ -166,7 +182,7 @@ impl Ui {
                     || (version == 5 && !artwork.iter().any(Shape::animated))
                     || (version == 6 && !artwork.iter().any(Shape::bitmap))
                     || pages.is_empty()
-                    || controls.len() != descriptor.controls.len()
+                    || controls != *required
                 {
                     return Err(Error::MissingControl);
                 }

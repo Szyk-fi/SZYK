@@ -17,12 +17,15 @@ use std::{
 };
 
 mod fm;
+mod live_input;
 mod modulation;
 mod monitor;
 mod performance;
 mod peripheral;
 pub mod rhythm;
 mod routing;
+mod signal_view;
+pub use signal_view::WAVE;
 pub mod snapshot;
 mod virtual_gpu;
 pub use modulation::{Modulation, MAX_MODULATIONS};
@@ -31,7 +34,7 @@ pub use routing::{
     TimedNote, TimedStrike, MAX_AUDIO_PATCHES, MAX_PERCUSSION_STRIKES, MAX_TIMED_NOTES,
 };
 
-pub const MAX_INSTANCES: usize = 16;
+pub const MAX_INSTANCES: usize = 128;
 pub type Id = u64;
 
 #[derive(Debug)]
@@ -64,6 +67,12 @@ struct Instance {
     modulation_controls: Vec<&'static str>,
     direct: bool,
     hear: Hear,
+    /// Hears the device's audio input (guitar, mic, line) on its own input.
+    live_input: bool,
+    /// A footswitch: the app's input passes through untouched.
+    bypass: bool,
+    /// Input level and recent output, for meters and scopes.
+    view: Box<signal_view::SignalView>,
 }
 
 pub struct Host {
@@ -79,6 +88,12 @@ pub struct Host {
     gpu: crate::gpu_budget::SurfacePool,
     render_order: Vec<Id>,
     rhythm: Option<rhythm::Binding>,
+    /// One block of the device's audio input, owned here so the render loop
+    /// never allocates; `input_frames` is 0 outside `render_with_input`.
+    input: Box<[[f32; TARGET.max_frames]; 2]>,
+    input_frames: usize,
+    /// One stereo block per running app, reused every render.
+    blocks: Box<[[[f32; TARGET.max_frames]; 2]]>,
 }
 
 impl Host {
@@ -100,6 +115,9 @@ impl Host {
             gpu: crate::gpu_budget::SurfacePool::default(),
             render_order: Vec::new(),
             rhythm: None,
+            input: Box::new([[0.0; TARGET.max_frames]; 2]),
+            input_frames: 0,
+            blocks: vec![[[0.0; TARGET.max_frames]; 2]; MAX_INSTANCES].into_boxed_slice(),
         })
     }
 
@@ -157,6 +175,9 @@ impl Host {
                 modulation_controls,
                 direct: true,
                 hear: Hear::Processed,
+                live_input: false,
+                bypass: false,
+                view: Box::default(),
             },
         );
         self.render_order.push(id);

@@ -132,7 +132,12 @@ impl Cartridge {
     }
 
     pub fn with_ui(mut self, text: &str) -> Result<Self, Error> {
-        self.ui = Some(Ui::decode(self.defaults.descriptor(), text).map_err(Error::Ui)?);
+        let descriptor = self.defaults.descriptor();
+        let ui = match crate::patch_app::used_controls(&self.defaults) {
+            Some(used) => Ui::decode_showing(descriptor, &used, text),
+            None => Ui::decode(descriptor, text),
+        };
+        self.ui = Some(ui.map_err(Error::Ui)?);
         if self.encode().len() > MAX_BYTES {
             return Err(Error::TooLarge);
         }

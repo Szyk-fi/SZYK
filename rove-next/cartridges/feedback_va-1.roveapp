@@ -1,0 +1,77 @@
+ROVE-CARTRIDGE 3
+id feedback_va
+release 1
+host 1
+title Feedback VA
+icon synth
+layout both
+mode program
+ROVE-PRESET 2
+voice_patch 1
+m0=0.5
+m1=0.3
+m2=0.3
+m3=0.4
+m4=0.5
+m5=0.5
+m6=0.5
+m7=0.5
+dsp
+ROVE-PATCH 1
+# The Plaits virtual-analog pair with its own output fed back into its
+# timbre through a one-sample delay and an LFO: feedback is explicit.
+voices 4
+macro 0 harmonics Harmonics
+macro 1 feedback Feedback
+macro 2 rate LFO Rate
+macro 3 depth LFO Depth
+block osc plaits.va
+block back z1
+block amount mul
+block hz mul
+block lfo lfo shape=0
+block wobble mul
+block wob add
+block timbre add
+block env adsr attack=10 decay=300 sustain=0.6 release=400
+block vel mul
+block left mul
+block right mul
+block share mul
+wire voice.note osc.note
+wire macro.harmonics osc.harmonics
+wire osc.main back.in
+wire back.out amount.a
+wire macro.feedback amount.b
+wire macro.rate hz.a
+wire 12 hz.b
+wire hz.out lfo.rate
+wire lfo.out wobble.a
+wire macro.depth wobble.b
+wire wobble.out wob.a
+wire 0.5 wob.b
+wire wob.out timbre.a
+wire amount.out timbre.b
+wire timbre.out osc.timbre
+wire 0.5 osc.morph
+wire voice.gate env.gate
+wire env.env vel.a
+wire voice.velocity vel.b
+wire vel.out share.a
+wire 0.25 share.b
+wire osc.main left.a
+wire share.out left.b
+wire osc.aux right.a
+wire share.out right.b
+out left.out right.out
+end env
+ui
+ROVE-UI 2
+theme amber
+page main Main
+control m0
+control m1
+control m2
+control m3
+end
+end-ui

@@ -3,7 +3,7 @@ use super::{Error, Hear, Host, Id, MAX_INSTANCES, TARGET};
 use rove_sdk::{midi::NoteEvent, percussion::Strike, Processor};
 use std::collections::BTreeSet;
 
-pub const MAX_AUDIO_PATCHES: usize = 64;
+pub const MAX_AUDIO_PATCHES: usize = 256;
 pub const MAX_PERCUSSION_STRIKES: usize = 64;
 pub const MAX_TIMED_NOTES: usize = 64;
 
@@ -200,7 +200,13 @@ impl Host {
             .instances
             .values()
             .any(|i| i.engine.is_some() && i.solo && !i.mute);
-        let mut blocks = [[[0.0; TARGET.max_frames]; 2]; MAX_INSTANCES];
+        // Owned by the host so a session of many apps neither grows the audio
+        // thread's stack nor clears blocks it does not use this time.
+        let blocks = &mut self.blocks[..self.render_order.len().min(MAX_INSTANCES)];
+        for [l, r] in blocks.iter_mut() {
+            l[..left.len()].fill(0.0);
+            r[..right.len()].fill(0.0);
+        }
         for (index, &id) in self.render_order.iter().enumerate() {
             let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
             i.peak = 0.0;
@@ -224,13 +230,32 @@ impl Host {
             }
             // The processor always runs and its output is always the cable
             // signal. Only the master contribution uses the monitor choice.
+            if i.live_input && self.input_frames == l.len() {
+                let [in_l, in_r] = &*self.input;
+                for ((a, b), (&x, &y)) in l
+                    .iter_mut()
+                    .zip(r.iter_mut())
+                    .zip(in_l.iter().zip(in_r.iter()))
+                {
+                    *a += x;
+                    *b += y;
+                }
+            }
+            i.view.input(l, r);
             let mut dry_l = [0.0; TARGET.max_frames];
             let mut dry_r = [0.0; TARGET.max_frames];
             if i.hear != Hear::Processed {
                 dry_l[..l.len()].copy_from_slice(l);
                 dry_r[..r.len()].copy_from_slice(r);
             }
-            if let Some((_, events)) = scheduled.filter(|(target, _)| *target == id) {
+            if i.bypass {
+                // True bypass for the signal; the engine still runs on
+                // silence so its tail drains instead of waiting, frozen, to
+                // come back when the switch is pressed again.
+                let mut idle_l = [0.0; TARGET.max_frames];
+                let mut idle_r = [0.0; TARGET.max_frames];
+                engine.process(&mut idle_l[..l.len()], &mut idle_r[..r.len()]);
+            } else if let Some((_, events)) = scheduled.filter(|(target, _)| *target == id) {
                 let mut start = 0;
                 for e in events {
                     if e.offset > start {
@@ -269,6 +294,7 @@ impl Host {
                 let sample_l = i.hear.mix(wet_l, dry_l[frame]);
                 let sample_r = i.hear.mix(wet_r, dry_r[frame]);
                 i.peak = i.peak.max(sample_l.abs()).max(sample_r.abs());
+                i.view.output(sample_l, sample_r);
                 *out_l += sample_l * gain;
                 *out_r += sample_r * gain;
             }

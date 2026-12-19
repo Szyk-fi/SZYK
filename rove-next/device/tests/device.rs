@@ -23,7 +23,7 @@ fn options(name: &str) -> Options {
     Options {
         store: store(name),
         seed_from: Some(catalog::bundled_dir()),
-        start_app: Some(("rove_analog".into(), 1)),
+        start_apps: vec![("rove_analog".into(), 1)],
     }
 }
 
@@ -45,14 +45,24 @@ fn first_start_installs_every_bundled_cartridge_once() {
     let opts = options("seed");
     let mut worker = Worker::new(&opts).expect("worker");
     let snap = worker.snapshot();
-    let bundled = std::fs::read_dir(catalog::bundled_dir())
+    // Every bundled cartridge is installed and offered; a cartridge shipped
+    // in two releases is listed once, as its newest.
+    let mut bundled: Vec<String> = std::fs::read_dir(catalog::bundled_dir())
         .expect("bundled")
-        .filter(|e| {
-            e.as_ref()
-                .is_ok_and(|e| e.path().extension().is_some_and(|x| x == "roveapp"))
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "roveapp"))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .filter_map(|text| {
+            text.lines()
+                .find_map(|l| l.strip_prefix("id ").map(str::to_string))
         })
-        .count();
-    assert_eq!(snap.catalog.len(), bundled);
+        .collect();
+    bundled.sort();
+    bundled.dedup();
+    let mut listed: Vec<String> = snap.catalog.iter().map(|t| t.id.clone()).collect();
+    listed.sort();
+    assert_eq!(listed, bundled);
     assert!(snap.error.is_none(), "{:?}", snap.error);
     // A second start finds everything already installed and changes nothing.
     drop(worker);
@@ -65,10 +75,11 @@ fn the_default_synth_opens_focused_and_its_controls_are_on_screen() {
     let mut worker = Worker::new(&options("focus")).expect("worker");
     let snap = worker.snapshot();
     let app = snap.app.expect("rove_analog should be focused at start");
-    assert_eq!(app.title, "ROVE Analog");
+    assert_eq!(app.title, "Analog");
     assert!(!app.controls.is_empty() && app.controls.len() <= 8);
-    assert_eq!(snap.strips.len(), 1);
-    assert!(snap.strips[0].focused);
+    assert_eq!(snap.modules.len(), 1);
+    assert!(snap.modules[0].selected && snap.modules[0].pads);
+    assert_eq!(snap.modules[0].macros.len(), 4);
 }
 
 #[test]
@@ -100,13 +111,13 @@ fn a_released_pad_reaches_the_app_that_started_the_note() {
     });
     let held = peak_of(&mut worker, 40);
     assert!(held > 0.01);
-    // Open a second app while the pad is down; focus moves to it.
-    worker.apply(Command::Launch {
+    // Add a second sound while the pad is down; selection and pads move to it.
+    worker.apply(Command::Add {
         id: "rove_fm_keys".into(),
         release: 1,
     });
     let snap = worker.snapshot();
-    assert_eq!(snap.strips.len(), 2, "{:?}", snap.error);
+    assert_eq!(snap.modules.len(), 2, "{:?}", snap.error);
     worker.apply(Command::NoteOff { key: 64 });
     peak_of(&mut worker, 750);
     assert!(
@@ -133,7 +144,8 @@ fn an_encoder_moves_the_focused_apps_control() {
 fn the_worker_thread_feeds_a_real_time_consumer_without_underruns_once_running() {
     let (producer, consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
     let counters = Arc::new(DeviceCounters::default());
-    let handle = Worker::spawn(options("ring"), producer, Arc::clone(&counters)).expect("spawn");
+    let handle =
+        Worker::spawn(options("ring"), producer, None, Arc::clone(&counters)).expect("spawn");
     let output = NullOutput::start(consumer, Arc::clone(&counters));
     // Let it settle, then measure underruns and sound over a held note.
     std::thread::sleep(Duration::from_millis(200));

@@ -31,6 +31,10 @@ rtrb = "=0.3.2"
 cpal = { version = "0.15", optional = true }
 midir = { version = "0.10", optional = true }
 slint = { version = "~1.18.0", optional = true }
+# DJ track decoding (MP3, AAC/M4A, ALAC, FLAC, AIFF, Ogg Vorbis, WAV), pure
+# Rust, MPL-2.0. Added on the owner's approval (18 Dec). Device-only: it
+# runs on the loader thread, never in the core or on the audio path.
+symphonia = { version = "0.5.5", features = ["mp3", "aac", "isomp4", "alac", "aiff"] }
 
 # Same rules as the workspace, except `unsafe_code` is `deny` instead of
 # `forbid`: Slint's generated component code carries its own

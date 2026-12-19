@@ -1,7 +1,9 @@
 //! Trusted processor interface. Preparation is outside the callback.
 pub mod app;
+pub mod media;
 pub mod midi;
 pub mod percussion;
+pub mod profile;
 pub mod signal;
 pub use rove_core::Parameter;
 
@@ -57,6 +59,36 @@ pub trait Processor: Send {
     /// Deliver a validated note at a sample boundary. Return false if unsupported.
     fn note(&mut self, _event: midi::NoteEvent) -> bool {
         false
+    }
+
+    /// Read-only status the processor publishes for its own app's screen,
+    /// such as a looper track's position. Ids are the processor's own and
+    /// separate from parameter ids; unknown ids answer None. Called from
+    /// the thread that owns the processor, between blocks; must not
+    /// allocate, block or change state.
+    fn report(&self, _id: u32) -> Option<f32> {
+        None
+    }
+
+    /// Hand the processor a long track for one of its slots (a DJ deck).
+    /// Called from the owning thread between blocks, never inside process.
+    /// Returns the track the slot held before, so the caller drops it off
+    /// the audio path; refuses (giving the track back) when the processor
+    /// has no such slot.
+    /// A copy of what one of the processor's slots holds (a recorded
+    /// loop), for saving. Called from the owning thread between blocks,
+    /// never inside process; it may allocate the copy. None when the slot
+    /// is empty or unknown.
+    fn export(&self, _slot: u32) -> Option<media::Track> {
+        None
+    }
+
+    fn load(
+        &mut self,
+        _slot: u32,
+        track: media::Shared,
+    ) -> Result<Option<media::Shared>, media::Shared> {
+        Err(track)
     }
 }
 

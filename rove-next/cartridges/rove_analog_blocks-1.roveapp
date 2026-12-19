@@ -1,0 +1,61 @@
+ROVE-CARTRIDGE 3
+id rove_analog_blocks
+release 1
+host 1
+title ROVE Analog Blocks
+icon synth
+layout both
+mode program
+ROVE-PRESET 2
+voice_patch 1
+m0=0.6
+m1=0.5
+m2=0.4
+m3=0.5
+m4=0.5
+m5=0.5
+m6=0.5
+m7=0.5
+dsp
+ROVE-PATCH 1
+# ROVE Analog from shared blocks: the Plaits virtual-analog oscillator,
+# an ADSR and the same level math as the compiled adapter.
+voices 4
+macro 0 gain Gain
+macro 1 harmonics Harmonics
+macro 2 timbre Timbre
+macro 3 morph Morph
+block osc plaits.va
+block env adsr attack=5 decay=100 sustain=0.8 release=200
+block vel mul
+block amp mul
+block share mul
+block left mul
+block right mul
+wire voice.note osc.note
+wire macro.harmonics osc.harmonics
+wire macro.timbre osc.timbre
+wire macro.morph osc.morph
+wire voice.gate env.gate
+wire env.env vel.a
+wire voice.velocity vel.b
+wire vel.out amp.a
+wire macro.gain amp.b
+wire amp.out share.a
+wire 0.25 share.b
+wire osc.main left.a
+wire share.out left.b
+wire osc.aux right.a
+wire share.out right.b
+out left.out right.out
+end env
+ui
+ROVE-UI 2
+theme magenta
+page analog Analog
+control m1
+control m2
+control m3
+control m0
+end
+end-ui

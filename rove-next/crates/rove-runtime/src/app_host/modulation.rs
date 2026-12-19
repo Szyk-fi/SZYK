@@ -3,7 +3,7 @@ use super::{Engine, Error, Host, Id};
 use crate::registry::State;
 use rove_sdk::{app::Update, signal::Kind};
 
-pub const MAX_MODULATIONS: usize = 32;
+pub const MAX_MODULATIONS: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Modulation {

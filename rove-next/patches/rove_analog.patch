@@ -1,0 +1,32 @@
+ROVE-PATCH 1
+# ROVE Analog from shared blocks: the Plaits virtual-analog oscillator,
+# an ADSR and the same level math as the compiled adapter.
+voices 4
+macro 0 gain Gain
+macro 1 harmonics Harmonics
+macro 2 timbre Timbre
+macro 3 morph Morph
+block osc plaits.va
+block env adsr attack=5 decay=100 sustain=0.8 release=200
+block vel mul
+block amp mul
+block share mul
+block left mul
+block right mul
+wire voice.note osc.note
+wire macro.harmonics osc.harmonics
+wire macro.timbre osc.timbre
+wire macro.morph osc.morph
+wire voice.gate env.gate
+wire env.env vel.a
+wire voice.velocity vel.b
+wire vel.out amp.a
+wire macro.gain amp.b
+wire amp.out share.a
+wire 0.25 share.b
+wire osc.main left.a
+wire share.out left.b
+wire osc.aux right.a
+wire share.out right.b
+out left.out right.out
+end env

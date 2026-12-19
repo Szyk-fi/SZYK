@@ -280,6 +280,9 @@ pub fn decode(registry: &Registry, store: &Store, mut text: &str) -> Result<Host
                 modulation_controls,
                 direct: true,
                 hear: Hear::Processed,
+                live_input: false,
+                bypass: false,
+                view: Box::default(),
             },
         );
     }

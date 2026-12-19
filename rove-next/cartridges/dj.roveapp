@@ -1,0 +1,26 @@
+ROVE-CARTRIDGE 1
+id dj
+release 1
+host 1
+title DJ
+icon synth
+layout both
+mode builtin
+ROVE-PRESET 1
+dj 1
+crossfader=0
+master=0.9
+tempo_a=0
+trim_a=1
+high_a=0
+mid_a=0
+low_a=0
+filter_a=0
+fader_a=1
+tempo_b=0
+trim_b=1
+high_b=0
+mid_b=0
+low_b=0
+filter_b=0
+fader_b=1

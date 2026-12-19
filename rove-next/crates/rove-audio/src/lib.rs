@@ -11,6 +11,7 @@ pub mod control_flux;
 pub mod cross_mod;
 pub mod diffusion;
 pub mod digital_texture;
+pub mod dj;
 pub mod dual_lfo;
 pub mod effect_adapter;
 pub mod elements_instrument;
@@ -28,6 +29,7 @@ pub mod instrument_adapter;
 pub mod ladder_effect;
 pub mod legacy_adsr;
 pub mod live_granular;
+pub mod looper;
 pub mod modal_instrument;
 pub mod morph;
 pub mod morph_effect;
@@ -57,6 +59,7 @@ pub mod string_instrument;
 pub mod telemetry;
 pub mod texture;
 pub mod texture_effect;
+pub mod voice_patch;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
 pub struct Chain {

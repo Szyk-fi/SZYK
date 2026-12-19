@@ -1,0 +1,85 @@
+ROVE-CARTRIDGE 3
+id classic_sub
+release 1
+host 1
+title Classic Sub
+icon synth
+layout both
+mode program
+ROVE-PRESET 2
+voice_patch 1
+m0=0.45
+m1=0.35
+m2=0.6
+m3=0.15
+m4=0.5
+m5=0.5
+m6=0.5
+m7=0.5
+dsp
+ROVE-PATCH 1
+# Two detuned PolyBLEP oscillators into the Daisy ladder, with the filter
+# opened by its own envelope: a classic subtractive voice from shared blocks.
+voices 6
+macro 0 cutoff Cutoff
+macro 1 resonance Resonance
+macro 2 sweep Env Amount
+macro 3 detune Detune
+block saw osc wave=0
+block pulse osc wave=1
+block spread mul
+block up add
+block mix add
+block cutnote mul
+block cutbase add
+block sweepenv mul
+block sweepamt mul
+block cut add
+block filter ladder mode=0 drive=1.2
+block fenv adsr attack=2 decay=350 sustain=0.2 release=300
+block env adsr attack=4 decay=200 sustain=0.7 release=250
+block vel mul
+block level mul
+block share mul
+wire voice.note saw.note
+wire macro.detune spread.a
+wire 0.3 spread.b
+wire voice.note up.a
+wire spread.out up.b
+wire up.out pulse.note
+wire 0.5 pulse.width
+wire saw.out mix.a
+wire pulse.out mix.b
+wire macro.cutoff cutnote.a
+wire 96 cutnote.b
+wire cutnote.out cutbase.a
+wire 24 cutbase.b
+wire voice.gate fenv.gate
+wire fenv.env sweepenv.a
+wire macro.sweep sweepenv.b
+wire sweepenv.out sweepamt.a
+wire 60 sweepamt.b
+wire cutbase.out cut.a
+wire sweepamt.out cut.b
+wire mix.out filter.in
+wire cut.out filter.cutoff
+wire macro.resonance filter.resonance
+wire voice.gate env.gate
+wire env.env vel.a
+wire voice.velocity vel.b
+wire filter.out level.a
+wire vel.out level.b
+wire level.out share.a
+wire 0.15 share.b
+out share.out share.out
+end env
+ui
+ROVE-UI 2
+theme ice
+page main Main
+control m0
+control m1
+control m2
+control m3
+end
+end-ui

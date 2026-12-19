@@ -1,6 +1,7 @@
 //! Registry and independently owned instance settings.
 use rove_sdk::{
     app::{Descriptor, SchemaError},
+    profile::{Profile, ProfileError},
     signal::{Port, SignalProcessor},
     Processor,
 };
@@ -37,6 +38,7 @@ pub enum RegistryError {
     UnknownControl,
     InvalidValue,
     FactoryRejected,
+    Profile(ProfileError),
 }
 
 /// Control-plane values in descriptor order. Never shared mutable DSP state.
@@ -55,8 +57,11 @@ impl State {
             descriptor,
             ports: None,
             bank: None,
-            program: (descriptor.id == crate::program_app::ID)
-                .then(|| crate::program_app::DEFAULT_PROGRAM.to_owned()),
+            program: match descriptor.id {
+                crate::program_app::ID => Some(crate::program_app::DEFAULT_PROGRAM.to_owned()),
+                crate::patch_app::ID => Some(crate::patch_app::DEFAULT_PATCH.to_owned()),
+                _ => None,
+            },
             values: descriptor
                 .controls
                 .iter()
@@ -72,12 +77,23 @@ impl State {
     /// Program identity is immutable once published in a cartridge release.
     /// Call only on a candidate state before validation/publication.
     pub fn with_program(mut self, text: &str) -> Result<Self, RegistryError> {
-        if self.descriptor.id != crate::program_app::ID {
-            return Err(RegistryError::FactoryRejected);
-        }
-        rove_audio::program::Program::decode(text).map_err(|_| RegistryError::FactoryRejected)?;
+        // A voice patch is the other data-defined engine: shared native
+        // blocks wired by text, carried in the same program slot.
+        let limit = match self.descriptor.id {
+            crate::program_app::ID => {
+                rove_audio::program::Program::decode(text)
+                    .map_err(|_| RegistryError::FactoryRejected)?;
+                rove_audio::program::MAX_BYTES
+            }
+            crate::patch_app::ID => {
+                rove_audio::voice_patch::Spec::decode(text)
+                    .map_err(|_| RegistryError::FactoryRejected)?;
+                rove_audio::voice_patch::spec::MAX_BYTES
+            }
+            _ => return Err(RegistryError::FactoryRejected),
+        };
         let canonical = text.lines().collect::<Vec<_>>().join("\n") + "\n";
-        if canonical.len() > rove_audio::program::MAX_BYTES {
+        if canonical.len() > limit {
             return Err(RegistryError::FactoryRejected);
         }
         self.program = Some(canonical);
@@ -157,6 +173,8 @@ impl State {
 pub struct Registry {
     entries: BTreeMap<&'static str, Entry>,
     signals: BTreeMap<&'static str, SignalEntry>,
+    /// Declared profiles; an app without one is described by its descriptor.
+    profiles: BTreeMap<&'static str, &'static Profile>,
     media: Option<crate::media_store::MediaStore>,
 }
 
@@ -222,6 +240,41 @@ impl Registry {
             return Err(RegistryError::FactoryRejected);
         }
         Ok(processor)
+    }
+
+    /// Declare what a registered app is to the shell (`rove_sdk::profile`).
+    /// Checked against the app's own controls; one profile per app.
+    pub fn register_profile(
+        &mut self,
+        id: &str,
+        profile: &'static Profile,
+    ) -> Result<(), RegistryError> {
+        let descriptor = self.descriptor(id).ok_or(RegistryError::UnknownApp)?;
+        profile
+            .validate(descriptor)
+            .map_err(RegistryError::Profile)?;
+        if self.profiles.contains_key(descriptor.id) {
+            return Err(RegistryError::DuplicateApp);
+        }
+        self.profiles.insert(descriptor.id, profile);
+        Ok(())
+    }
+
+    /// The app's profile: declared, else derived from its descriptor.
+    pub fn profile(&self, id: &str) -> Option<Profile> {
+        let descriptor = self.descriptor(id)?;
+        Some(
+            self.profiles
+                .get(id)
+                .map_or_else(|| Profile::derived(descriptor), |p| **p),
+        )
+    }
+
+    pub fn descriptor(&self, id: &str) -> Option<&'static Descriptor> {
+        self.entries
+            .get(id)
+            .map(|e| e.descriptor)
+            .or_else(|| self.signals.get(id).map(|e| e.descriptor))
     }
 
     pub fn descriptors(&self) -> impl Iterator<Item = &'static Descriptor> + '_ {
