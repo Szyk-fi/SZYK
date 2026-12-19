@@ -211,3 +211,19 @@ fn completed_phrase_exports_stereo_and_validates_import_before_mutation() {
     assert_eq!(fx.phrase_state(), PhraseState::Stopped);
     assert_eq!(fx.export_phrase().expect("restored"), saved);
 }
+
+#[test]
+fn reverse_taps_and_loop_only_are_audibly_distinct() {
+    let mut forward = prepared(&[(SCENE, 9.0), (MIX, 1.0)]);
+    let mut reverse = prepared(&[(SCENE, 9.0), (MIX, 1.0), (REVERSE, 1.0)]);
+    let a = run(&mut forward, 24_000, 128);
+    let b = run(&mut reverse, 24_000, 128);
+    assert_ne!(a, b);
+    assert!(b.iter().flatten().any(|v| v.abs() > 0.01));
+    assert!(b.iter().flatten().all(|v| v.is_finite()));
+    let mut only = prepared(&[(MIX, 1.0), (SPACE, 1.0), (LOOP_ONLY, 1.0)]);
+    let (mut l, mut r) = ([0.25; 128], [-0.5; 128]);
+    only.process(&mut l, &mut r);
+    assert_eq!(l, [0.25; 128]);
+    assert_eq!(r, [-0.5; 128]);
+}

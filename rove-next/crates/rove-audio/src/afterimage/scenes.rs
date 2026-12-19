@@ -24,6 +24,10 @@ pub struct Scheduler {
     phase: f32,
     env: f32,
     cooldown: u32,
+    cursor: u64,
+    onsets: [u64; 16],
+    onset_count: usize,
+    onset_next: usize,
     random: Random,
     jitter: f32,
 }
@@ -35,6 +39,10 @@ impl Default for Scheduler {
             phase: 1.0,
             env: 0.0,
             cooldown: 0,
+            cursor: 0,
+            onsets: [0; 16],
+            onset_count: 0,
+            onset_next: 0,
             random: Random::new(0x4154_5249),
             jitter: 0.5,
         }
@@ -50,7 +58,11 @@ impl Scheduler {
         self.cooldown = self.cooldown.saturating_sub(1);
         if onset {
             self.cooldown = rate / 15;
+            self.onsets[self.onset_next] = self.cursor;
+            self.onset_next = (self.onset_next + 1) % self.onsets.len();
+            self.onset_count = (self.onset_count + 1).min(self.onsets.len());
         }
+        self.cursor = self.cursor.saturating_add(1);
         let beat = beat_frames(v, rate) * division(v);
         let density = 1.0 + v[ACTIVITY] * 5.0;
         let interval = match scene {
@@ -74,6 +86,45 @@ impl Scheduler {
             return true;
         }
         false
+    }
+
+    /// Choose a recent completed transient slice, not an arbitrary ring
+    /// position. Only return trajectories the live-grain reader can support.
+    fn onset_delay(
+        &self,
+        history: usize,
+        duration: u32,
+        speed: f64,
+        variation: usize,
+    ) -> Option<u32> {
+        let min = delay_for(history, duration, speed, false, 0.0)?;
+        let max = delay_for(history, duration, speed, false, 1.0)?;
+        let span = (f64::from(duration - 1) * speed.abs()).ceil() as u64;
+        let mut valid = [0; 16];
+        let mut count = 0;
+        for offset in 0..self.onset_count {
+            let index = (self.onset_next + self.onsets.len() - 1 - offset) % self.onsets.len();
+            let age = self
+                .cursor
+                .saturating_sub(self.onsets[index])
+                .saturating_sub(2);
+            let delay = if speed < 0.0 {
+                age.checked_sub(span)
+            } else {
+                Some(age)
+            };
+            if let Some(delay) = delay.and_then(|d| u32::try_from(d).ok()) {
+                if (min..=max).contains(&delay) {
+                    valid[count] = delay;
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 {
+            None
+        } else {
+            Some(valid[(self.step as usize * (variation + 1)) % count])
+        }
     }
 
     pub fn grain(
@@ -157,8 +208,14 @@ impl Scheduler {
         let contour = if v[SHAPE] >= 0.75 { 0.5 } else { 1.0 };
         let duration = (rate as f32 * (seconds * contour).clamp(0.015, 0.6)) as u32;
         let pos = position.clamp(0.0, 1.0);
+        let delay = if matches!(scene, 5..=8) {
+            self.onset_delay(history, duration, speed, color)
+                .or_else(|| delay_for(history, duration, speed, false, pos))?
+        } else {
+            delay_for(history, duration, speed, false, pos)?
+        };
         Some(LiveSpec {
-            delay: delay_for(history, duration, speed, false, pos)?,
+            delay,
             duration,
             speed,
             gain: 0.65,

@@ -105,7 +105,7 @@ impl Host {
     /// Control-plane only; capture a completed phrase mixed down with overdubs.
     pub fn afterimage_capture(&self, id: Id) -> Result<Preset, Error> {
         let i = self.instances.get(&id).ok_or(Error::UnknownInstance)?;
-        if !self_is_afterimage(i) {
+        if !is_afterimage_instance(i) {
             return Err(Error::InvalidControl);
         }
         let mut state = i.state.clone();
@@ -130,7 +130,7 @@ impl Host {
         preset: &Preset,
     ) -> Result<(), Error> {
         let i = self.instances.get_mut(&id).ok_or(Error::UnknownInstance)?;
-        if !self_is_afterimage(i) || i.engine.is_none() {
+        if !is_afterimage_instance(i) || i.engine.is_none() {
             return Err(Error::InvalidControl);
         }
         let mut candidate = cartridge_preset::decode(registry, &i.package, &preset.settings)
@@ -156,6 +156,6 @@ impl Host {
     }
 }
 
-fn self_is_afterimage(i: &Instance) -> bool {
+fn is_afterimage_instance(i: &Instance) -> bool {
     i.state.descriptor().id == afterimage_app::ID
 }

@@ -78,6 +78,35 @@ impl Prepared {
         })
     }
 
+    fn read_tap(&self, delay: f32) -> [f32; 2] {
+        let whole = delay.ceil() as u64;
+        let fraction = whole as f32 - delay;
+        self.tap_history
+            .head()
+            .checked_sub(whole)
+            .and_then(|sequence| self.tap_history.interpolate(sequence, fraction))
+            .unwrap_or([0.0; 2])
+    }
+
+    fn reverse_tap(&self, delay: f32, beat: f32) -> [f32; 2] {
+        // Two half-overlapped backwards read windows. A moving delay of
+        // 2 samples per frame reads the capture backwards at unity speed.
+        let window = (beat * 0.25)
+            .clamp(self.rate as f32 * 0.02, self.rate as f32 * 0.2) as u64;
+        let max_delay = (self.tap_history.capacity() - 2) as f32;
+        let base = delay.min(max_delay - 2.0 * window as f32).max(2.0);
+        let mut output = [0.0; 2];
+        for shift in [0, window / 2] {
+            let offset = (self.tap_history.head() % window + shift) % window;
+            let phase = offset as f32 / window as f32;
+            let gain = 1.0 - (2.0 * phase - 1.0).abs();
+            let frame = self.read_tap(base + 2.0 * offset as f32);
+            output[0] += frame[0] * gain;
+            output[1] += frame[1] * gain;
+        }
+        output
+    }
+
     fn taps(&mut self, input: [f32; 2], v: &Values, wobble: f32, feedback: f32) -> [f32; 2] {
         let color = v[COLOR].round() as usize;
         // Independent, deliberately asymmetric rhythmic tap sets.
@@ -93,21 +122,19 @@ impl Prepared {
         for (i, offset) in offsets.iter().take(count).enumerate() {
             let delay = (beat * offset * (1.0 + 0.012 * wobble * v[MOD_DEPTH]))
                 .clamp(2.0, (self.tap_history.capacity() - 2) as f32);
-            let whole = delay.ceil() as u64;
-            let fraction = whole as f32 - delay;
-            let Some(sequence) = self.tap_history.head().checked_sub(whole) else {
-                continue;
+            let frame = if v[REVERSE] >= 0.5 {
+                self.reverse_tap(delay, beat)
+            } else {
+                self.read_tap(delay)
             };
-            if let Some(frame) = self.tap_history.interpolate(sequence, fraction) {
-                let gain = (1.0 - i as f32 * 0.12) / count as f32;
-                let pan = if i.is_multiple_of(2) {
-                    -v[SPREAD]
-                } else {
-                    v[SPREAD]
-                };
-                output[0] += frame[0] * gain * (1.0 - pan.max(0.0));
-                output[1] += frame[1] * gain * (1.0 + pan.min(0.0));
-            }
+            let gain = (1.0 - i as f32 * 0.12) / count as f32;
+            let pan = if i.is_multiple_of(2) {
+                -v[SPREAD]
+            } else {
+                v[SPREAD]
+            };
+            output[0] += frame[0] * gain * (1.0 - pan.max(0.0));
+            output[1] += frame[1] * gain * (1.0 + pan.min(0.0));
         }
         self.tap_history.record(add(input, output, feedback));
         output
@@ -135,9 +162,7 @@ impl Prepared {
             .set_feedback(if accept { feedback } else { 0.0 });
         let grains = self.grains.tick(input);
         let taps = self.taps(input, v, wobble, feedback);
-        let wet = if v[LOOP_ONLY] >= 0.5 {
-            input
-        } else if scene == 9 {
+        let wet = if scene == 9 {
             taps
         } else if scene == 10 {
             blend(grains, taps, 0.45)
@@ -173,6 +198,12 @@ impl Prepared {
         let output = if bypass {
             if v[TRAILS] >= 0.5 {
                 add(dry, wet, mix)
+            } else {
+                dry
+            }
+        } else if v[LOOP_ONLY] >= 0.5 {
+            if pre && loop_enabled {
+                source
             } else {
                 dry
             }
