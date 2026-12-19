@@ -10,6 +10,7 @@ use rove_audio::looper::{Looper, TRACKS};
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
     app::{Category, Control, Descriptor, Update},
+    profile::{Kind, PadMode, Profile},
     Processor,
 };
 
@@ -97,9 +98,25 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
     Some(Box::new(Looper::new(levels, state.get("dry")?)?))
 }
 
+/// A looper is played, not patched as a tone shaper, so it lists as a
+/// performance app; its four levels and the input level are the macros, and
+/// the pads get one record/play/stop pad per track.
+static PROFILE: Profile = Profile {
+    kind: Kind::Performance,
+    macros: &["level_1", "level_2", "level_3", "level_4", "dry"],
+    pad_modes: &[PadMode {
+        id: "tracks",
+        name: "Tracks",
+        pads: 8,
+    }],
+    follows_tempo: false,
+    tags: &["looper", "live"],
+};
+
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(Entry {
         descriptor: &DESCRIPTOR,
         factory,
-    })
+    })?;
+    registry.register_profile(ID, &PROFILE)
 }

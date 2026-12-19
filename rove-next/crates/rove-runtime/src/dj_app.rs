@@ -7,6 +7,7 @@ use rove_audio::dj::{Dj, EQ_MAX_DB, EQ_MIN_DB, STRIDE};
 use rove_core::{Parameter, Scale};
 use rove_sdk::{
     app::{Category, Control, Descriptor, Update},
+    profile::{Kind, PadMode, Profile},
     Processor,
 };
 
@@ -145,9 +146,41 @@ fn factory(state: &State) -> Option<Box<dyn Processor>> {
     Some(Box::new(dj))
 }
 
+/// A performance surface whose pads play its decks: the pad map offers
+/// these per deck (8 pads each), and the deck commands carry the presses.
+static PROFILE: Profile = Profile {
+    kind: Kind::Performance,
+    macros: &["crossfader", "filter_a", "filter_b", "fader_a", "fader_b"],
+    pad_modes: &[
+        PadMode {
+            id: "cues",
+            name: "Cues",
+            pads: 8,
+        },
+        PadMode {
+            id: "loop",
+            name: "Loop",
+            pads: 8,
+        },
+        PadMode {
+            id: "roll",
+            name: "Roll",
+            pads: 8,
+        },
+        PadMode {
+            id: "chop",
+            name: "Chop",
+            pads: 16,
+        },
+    ],
+    follows_tempo: true,
+    tags: &["dj", "decks", "beat_chop"],
+};
+
 pub fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(Entry {
         descriptor: &DESCRIPTOR,
         factory,
-    })
+    })?;
+    registry.register_profile(ID, &PROFILE)
 }

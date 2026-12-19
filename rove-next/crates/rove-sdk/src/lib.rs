@@ -3,6 +3,7 @@ pub mod app;
 pub mod media;
 pub mod midi;
 pub mod percussion;
+pub mod profile;
 pub mod signal;
 pub use rove_core::Parameter;
 

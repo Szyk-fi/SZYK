@@ -1,6 +1,7 @@
 //! Registry and independently owned instance settings.
 use rove_sdk::{
     app::{Descriptor, SchemaError},
+    profile::{Profile, ProfileError},
     signal::{Port, SignalProcessor},
     Processor,
 };
@@ -37,6 +38,7 @@ pub enum RegistryError {
     UnknownControl,
     InvalidValue,
     FactoryRejected,
+    Profile(ProfileError),
 }
 
 /// Control-plane values in descriptor order. Never shared mutable DSP state.
@@ -171,6 +173,8 @@ impl State {
 pub struct Registry {
     entries: BTreeMap<&'static str, Entry>,
     signals: BTreeMap<&'static str, SignalEntry>,
+    /// Declared profiles; an app without one is described by its descriptor.
+    profiles: BTreeMap<&'static str, &'static Profile>,
     media: Option<crate::media_store::MediaStore>,
 }
 
@@ -236,6 +240,41 @@ impl Registry {
             return Err(RegistryError::FactoryRejected);
         }
         Ok(processor)
+    }
+
+    /// Declare what a registered app is to the shell (`rove_sdk::profile`).
+    /// Checked against the app's own controls; one profile per app.
+    pub fn register_profile(
+        &mut self,
+        id: &str,
+        profile: &'static Profile,
+    ) -> Result<(), RegistryError> {
+        let descriptor = self.descriptor(id).ok_or(RegistryError::UnknownApp)?;
+        profile
+            .validate(descriptor)
+            .map_err(RegistryError::Profile)?;
+        if self.profiles.contains_key(descriptor.id) {
+            return Err(RegistryError::DuplicateApp);
+        }
+        self.profiles.insert(descriptor.id, profile);
+        Ok(())
+    }
+
+    /// The app's profile: declared, else derived from its descriptor.
+    pub fn profile(&self, id: &str) -> Option<Profile> {
+        let descriptor = self.descriptor(id)?;
+        Some(
+            self.profiles
+                .get(id)
+                .map_or_else(|| Profile::derived(descriptor), |p| **p),
+        )
+    }
+
+    pub fn descriptor(&self, id: &str) -> Option<&'static Descriptor> {
+        self.entries
+            .get(id)
+            .map(|e| e.descriptor)
+            .or_else(|| self.signals.get(id).map(|e| e.descriptor))
     }
 
     pub fn descriptors(&self) -> impl Iterator<Item = &'static Descriptor> + '_ {
