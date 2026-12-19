@@ -100,7 +100,7 @@ impl Prepared {
             };
             if let Some(frame) = self.tap_history.interpolate(sequence, fraction) {
                 let gain = (1.0 - i as f32 * 0.12) / count as f32;
-                let pan = if i % 2 == 0 { -v[SPREAD] } else { v[SPREAD] };
+                let pan = if i.is_multiple_of(2) { -v[SPREAD] } else { v[SPREAD] };
                 output[0] += frame[0] * gain * (1.0 - pan.max(0.0));
                 output[1] += frame[1] * gain * (1.0 + pan.min(0.0));
             }
