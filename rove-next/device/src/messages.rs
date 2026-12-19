@@ -123,6 +123,9 @@ pub enum Command {
     LoadSet(String),
     /// Close every app and start an empty set.
     NewSet,
+    /// Replace the open set with a generated session of this many apps
+    /// (`session_gen`): for trying the shell at 5, 20, 50 or 100 apps.
+    Session(usize),
     /// Show any instance (a slot's effect, say) on the full-app screen.
     Show(Id),
     /// Slot in the visible encoder bank of the focused app, normalized 0..1.
@@ -178,6 +181,9 @@ pub struct ModuleView {
     pub selected: bool,
     pub peak: f32,
     pub macros: Vec<ControlSlot>,
+    /// The shape the shell draws for it, from the app's profile: "sound",
+    /// "effect", "modulator", "sequencer", "performance" or "utility".
+    pub shape: String,
     /// Controls a modulation cable can drive: (key, label).
     pub targets: Vec<(String, String)>,
     /// A modulator's control outputs, in order (a Quad Slope has four).

@@ -1,14 +1,15 @@
 //! Wiring between the Slint shell and the render worker.
 use crate::ui::{
-    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LoopItem,
-    ModuleItem, PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem, TileItem,
+    ActionItem, CableItem, CardItem, ChainItem, ControlItem, DeckItem, FootItem, LaneItem,
+    LoopItem, ModuleItem, PadItem, PedalItem, RingItem, ScopeItem, ShellWindow, TargetItem,
+    TileItem,
 };
 use rove_device::busker::LoopAction;
 use rove_device::messages::{CableView, ModuleView};
 use rove_device::worker::{Command, ControlSlot, Snapshot, Tile, WorkerHandle};
 use rove_device::{control::DeviceControl, footswitch, settings::Settings};
 use rove_runtime::app_host::Id;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 /// Computer-keyboard piano for development on the Mac, one octave from C.
@@ -43,6 +44,12 @@ impl Merge for ScopeItem {}
 impl Merge for RingItem {}
 impl Merge for DeckItem {}
 impl Merge for CardItem {}
+impl Merge for LaneItem {
+    fn merge(&mut self, old: &Self) {
+        self.cards = keep(&old.cards, &self.cards);
+        self.mods = keep(&old.mods, &self.mods);
+    }
+}
 impl Merge for FootItem {}
 impl Merge for ModuleItem {
     fn merge(&mut self, old: &Self) {
@@ -335,11 +342,123 @@ fn ring(position: f32) -> String {
     format!("M50 6 A44 44 0 {large} 1 {x:.1} {y:.1}")
 }
 
+/// Identity colours for lanes, in order; modulation is always amber.
+const LANE_HUES: [(u8, u8, u8); 6] = [
+    (255, 106, 26),
+    (44, 229, 255),
+    (255, 61, 168),
+    (198, 255, 26),
+    (147, 116, 255),
+    (242, 242, 242),
+];
+const AMBER: (u8, u8, u8) = (255, 178, 26);
+
+fn rgb((r, g, b): (u8, u8, u8)) -> Color {
+    Color::from_rgb_u8(r, g, b)
+}
+
+/// An app takes its lane's colour; a modulator is amber; an app in no lane
+/// is white.
+fn hues(s: &Snapshot) -> impl Fn(Id) -> Color + '_ {
+    move |id| {
+        if s.modules
+            .iter()
+            .any(|m| m.id == id && m.kind == "modulator")
+        {
+            return rgb(AMBER);
+        }
+        s.chains
+            .iter()
+            .position(|c| c.contains(&id))
+            .map_or(rgb(LANE_HUES[5]), |i| rgb(LANE_HUES[i % LANE_HUES.len()]))
+    }
+}
+
+fn card(m: &ModuleView) -> CardItem {
+    CardItem {
+        id: int(m.id),
+        title: m.title.as_str().into(),
+        kind: m.kind.as_str().into(),
+        selected: m.selected,
+        shape: if m.shape.is_empty() {
+            m.kind.as_str()
+        } else {
+            m.shape.as_str()
+        }
+        .into(),
+        peak: m.peak,
+    }
+}
+
+/// The session as lanes: one per chain, headed by what you hear (its tail),
+/// with the modulators that drive any app in it. Modulators that drive
+/// nothing yet get a lane of their own at the end.
+fn lanes(s: &Snapshot) -> Vec<LaneItem> {
+    let find = |id: &Id| s.modules.iter().find(|m| m.id == *id);
+    let drives = |m: &ModuleView, chain: &[Id]| {
+        s.cables
+            .iter()
+            .any(|c| c.kind == "mod" && c.from == m.id && chain.contains(&c.to))
+    };
+    let mut out: Vec<LaneItem> = s
+        .chains
+        .iter()
+        .enumerate()
+        .filter_map(|(i, chain)| {
+            let tail = find(chain.last()?)?;
+            let head = find(chain.first()?)?;
+            Some(LaneItem {
+                title: head.title.to_uppercase().into(),
+                hue: rgb(LANE_HUES[i % LANE_HUES.len()]),
+                tail: int(tail.id),
+                level: tail.level,
+                mute: tail.mute,
+                peak: tail.peak,
+                cards: model(chain.iter().filter_map(find).map(card).collect()),
+                mods: model(
+                    s.modules
+                        .iter()
+                        .filter(|m| m.kind == "modulator" && drives(m, chain))
+                        .map(card)
+                        .collect(),
+                ),
+            })
+        })
+        .collect();
+    let free: Vec<CardItem> = s
+        .modules
+        .iter()
+        .filter(|m| m.kind == "modulator" && !s.cables.iter().any(|c| c.from == m.id))
+        .map(card)
+        .collect();
+    if !free.is_empty() {
+        out.push(LaneItem {
+            title: "FREE MODS".into(),
+            hue: rgb(AMBER),
+            tail: -1,
+            level: 0.0,
+            mute: false,
+            peak: 0.0,
+            cards: model(free),
+            mods: model(Vec::new()),
+        });
+    }
+    out
+}
+
 fn module(m: &ModuleView) -> ModuleItem {
     use rove_device::scope::POINTS;
     let levels: (Vec<f32>, Vec<f32>) = m.levels.iter().copied().unzip();
     ModuleItem {
         id: int(m.id),
+        app: m.app.as_str().into(),
+        shape: if m.shape.is_empty() {
+            m.kind.as_str()
+        } else {
+            m.shape.as_str()
+        }
+        .into(),
+        hue: Color::from_rgb_u8(242, 242, 242),
         title: m.title.as_str().into(),
         kind: m.kind.as_str().into(),
         about: m.about.as_str().into(),
@@ -353,15 +472,33 @@ fn module(m: &ModuleView) -> ModuleItem {
         macros: controls(&m.macros),
         scopes: scopes(m),
         visual: m.visual.as_str().into(),
-        wave: line(&m.wave, m.wave.len(), 96.0, |v| {
-            50.0 - v.clamp(-1.0, 1.0) * 46.0
-        })
-        .into(),
-        spectrum: bars(&m.spectrum, 48.0, |v| 100.0 - v * 96.0).into(),
+        // Only the drawing the box shows is built: with a hundred apps the
+        // unused paths were most of the shell's frame time.
+        wave: if m.visual == "wave" {
+            line(&m.wave, m.wave.len(), 96.0, |v| {
+                50.0 - v.clamp(-1.0, 1.0) * 46.0
+            })
+            .into()
+        } else {
+            SharedString::new()
+        },
+        spectrum: if m.visual == "filter" {
+            bars(&m.spectrum, 48.0, |v| 100.0 - v * 96.0).into()
+        } else {
+            SharedString::new()
+        },
         cutoff: m.cutoff.map_or(0.0, |c| c.0),
         cutoff_label: m.cutoff.map_or(String::new(), |c| format_hz(c.1)).into(),
-        level_in: line(&levels.0, POINTS, 120.0, level_y).into(),
-        level_out: fill(&levels.1, POINTS, 120.0, level_y).into(),
+        level_in: if m.visual == "levels" {
+            line(&levels.0, POINTS, 120.0, level_y).into()
+        } else {
+            SharedString::new()
+        },
+        level_out: if m.visual == "levels" {
+            fill(&levels.1, POINTS, 120.0, level_y).into()
+        } else {
+            SharedString::new()
+        },
         rings: model(
             m.loops
                 .iter()
@@ -693,12 +830,20 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
             .collect(),
     );
     window.set_set_name(s.set_name.as_str().into());
+    let hues = hues(s);
+    let tinted = |m: &ModuleView| {
+        let mut item = module(m);
+        item.hue = hues(m.id);
+        item
+    };
     sync!(
         window,
         get_modules,
         set_modules,
-        s.modules.iter().map(module).collect()
+        s.modules.iter().map(tinted).collect()
     );
+    sync!(window, get_lanes, set_lanes, lanes(s));
+    window.set_master_level(s.master);
     let selected = s.modules.iter().find(|m| m.selected);
     let sel_id = selected.map(|m| m.id);
     sync!(
@@ -712,7 +857,7 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
     );
     window.set_has_sel(selected.is_some());
     if let Some(m) = selected {
-        let mut sel = module(m);
+        let mut sel = tinted(m);
         sel.merge(&window.get_sel());
         window.set_sel(sel);
         sync!(
@@ -749,12 +894,7 @@ fn apply(window: &ShellWindow, s: &Snapshot, device: &str) {
                     chain
                         .iter()
                         .filter_map(|id| s.modules.iter().find(|m| m.id == *id))
-                        .map(|m| CardItem {
-                            id: int(m.id),
-                            title: m.title.as_str().into(),
-                            kind: m.kind.as_str().into(),
-                            selected: m.selected,
-                        })
+                        .map(card)
                         .collect(),
                 ),
                 tail: chain.last().map_or(-1, |id| int(*id)),
@@ -1165,6 +1305,7 @@ pub fn run(setup: Setup) -> Result<(), String> {
         }
     });
     send!(on_pads, |i: i32, on: bool| Command::Pads { id: id(i), on });
+    send!(on_set_master, |v: f32| Command::Master(v));
     send!(on_mix, |i: i32, level: f32, mute: bool| Command::Mix {
         id: id(i),
         level,

@@ -11,6 +11,8 @@
 //! to that. On the desktop the window adds the 4x4 pads beside the screen.
 slint::slint! {
 import { ScrollView } from "std-widgets.slint";
+import "fonts/ArchivoCondensed-SemiBold.ttf";
+import "fonts/ArchivoExpanded-ExtraBold.ttf";
 
 export struct TileItem { id: string, release: int, title: string, icon: string, kind: string, category: string, about: string }
 export struct ControlItem { label: string, value: string, normalized: float, live: float, modulated: bool, lo: float, hi: float }
@@ -18,10 +20,11 @@ export struct ActionItem { id: string, title: string }
 export struct ScopeItem { label: string, path: string, now: float }
 export struct DeckItem { title: string, loaded: bool, loading: bool, playing: bool, time: string, remain: string, at: float, cue-at: float, cue-zoom: float, looping: bool, peak: float, tempo: float, tempo-label: string, high: float, mid: float, low: float, filter: float, fader: float, bpm: string, key: string, grid: bool, synced: bool, loop-beats: float, counter: string, beat-in-bar: int, zoom: image, overview: image }
 export struct RingItem { status: string, arc: string }
-export struct ModuleItem { id: int, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
+export struct ModuleItem { id: int, app: string, shape: string, hue: color, title: string, kind: string, about: string, x: length, y: length, pads: bool, level: float, mute: bool, selected: bool, peak: float, macros: [ControlItem], audio-in: bool, live-input: bool, bypass: bool, scopes: [ScopeItem], visual: string, wave: string, spectrum: string, cutoff: float, cutoff-label: string, level-in: string, level-out: string, rings: [RingItem] }
 export struct CableItem { from: int, to: int, kind: string, control: string, label: string, depth: float, signal: float, output: string, path: string, bx: float, by: float, bw: float, bh: float, other: string, outgoing: bool }
 export struct TargetItem { key: string, label: string }
-export struct CardItem { id: int, title: string, kind: string, selected: bool }
+export struct CardItem { id: int, title: string, kind: string, selected: bool, shape: string, peak: float }
+export struct LaneItem { title: string, hue: color, tail: int, level: float, mute: bool, peak: float, cards: [CardItem], mods: [CardItem] }
 export struct ChainItem { cards: [CardItem], tail: int }
 export struct PadItem { note: int, label: string, color: color, held: bool }
 export struct PedalItem { id: int, title: string, bypass: bool, macros: [ControlItem] }
@@ -774,6 +777,338 @@ component LoopCard inherits Rectangle {
     }
 }
 
+// ---------------------------------------------------------------- Signal
+// The OS design language (see the navigation canvas): true black, light
+// only where something is live, kind as a shape and identity as a colour.
+global Sig {
+    out property <color> black: rgb(0, 0, 0);
+    out property <color> white: rgb(242, 242, 242);
+    out property <color> label: rgb(138, 138, 138);
+    out property <color> idle: rgb(110, 110, 110);
+    out property <color> line: rgb(28, 28, 28);
+    out property <color> well: rgb(20, 20, 20);
+    out property <color> red: rgb(255, 59, 48);
+    out property <color> amber: rgb(255, 178, 26);
+    out property <string> cond: "Archivo Condensed";
+    out property <string> wide: "Archivo Expanded";
+}
+
+// Kind is a shape, never a rounded box: sound disc, effect diamond,
+// modulator dashed ring with a tick, sequencer squares, performance
+// triangle, utility bar.
+component KindShape inherits Rectangle {
+    in property <string> kind;
+    in property <color> hue;
+    in property <bool> filled;
+    width: 20px;
+    height: 20px;
+    if kind == "sound": Rectangle {
+        width: parent.width * 0.8;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5px;
+        border-color: hue;
+        background: filled ? hue : transparent;
+    }
+    if kind == "effect": Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 10 2 L 18 10 L 10 18 L 2 10 Z";
+        stroke: hue;
+        stroke-width: 1.5px;
+        fill: filled ? hue : transparent;
+    }
+    if kind == "modulator": Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 18.00 10.00 A 8 8 0 0 1 17.13 13.63 M 15.66 15.66 A 8 8 0 0 1 12.47 17.61 M 10.00 18.00 A 8 8 0 0 1 6.37 17.13 M 4.34 15.66 A 8 8 0 0 1 2.39 12.47 M 2.00 10.00 A 8 8 0 0 1 2.87 6.37 M 4.34 4.34 A 8 8 0 0 1 7.53 2.39 M 10.00 2.00 A 8 8 0 0 1 13.63 2.87 M 15.66 4.34 A 8 8 0 0 1 17.61 7.53 M 10 10 L 15.6 4.4";
+        stroke: hue;
+        stroke-width: 1.5px;
+    }
+    if kind == "sequencer": Rectangle {
+        for k in 4: Rectangle {
+            x: mod(k, 2) * parent.width * 0.5 + 1px;
+            y: floor(k / 2) * parent.height * 0.5 + 1px;
+            width: parent.width * 0.5 - 2px;
+            height: self.width;
+            border-width: 1.2px;
+            border-color: hue;
+            background: (filled || k == 0 || k == 3) ? hue : transparent;
+        }
+    }
+    if kind == "performance": Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 4 2 L 18 10 L 4 18 Z";
+        stroke: hue;
+        stroke-width: 1.5px;
+        fill: filled ? hue : transparent;
+    }
+    if kind == "utility": Rectangle { y: parent.height / 2 - 2.5px; height: 5px; background: hue; }
+}
+
+// An idle control is four corner brackets; it fills solid when it is on.
+component Brk inherits Rectangle {
+    in property <string> label;
+    in property <string> sub;
+    in property <color> hue: Sig.white;
+    in property <bool> on;
+    in property <length> size: 13px;
+    callback clicked;
+    min-width: 44px;
+    min-height: 44px;
+    background: on ? hue : (ta.pressed ? hue.with-alpha(0.2) : transparent);
+    property <color> c: on ? hue : hue.with-alpha(0.75);
+    Rectangle { x: 0; y: 0; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: 0; y: 0; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: parent.width - 8px; y: 0; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: parent.width - 1.5px; y: 0; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: 0; y: parent.height - 1.5px; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: 0; y: parent.height - 8px; width: 1.5px; height: 8px; background: c; }
+    Rectangle { x: parent.width - 8px; y: parent.height - 1.5px; width: 8px; height: 1.5px; background: c; }
+    Rectangle { x: parent.width - 1.5px; y: parent.height - 8px; width: 1.5px; height: 8px; background: c; }
+    VerticalLayout {
+        alignment: center;
+        padding-left: 8px;
+        padding-right: 8px;
+        Text { text: label; color: on ? Sig.black : hue; font-family: Sig.cond; font-weight: 600; font-size: size; letter-spacing: 1px; horizontal-alignment: center; }
+        if sub != "": Text { text: sub; color: on ? Sig.black : Sig.label; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A mode word: underlined in its colour when chosen.
+component WordTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> hue: Sig.white;
+    callback clicked;
+    height: 44px;
+    width: t.preferred-width + 20px;
+    t := Text { x: 10px; height: parent.height; text: label; color: on ? Sig.white : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 14px; letter-spacing: 1.4px; vertical-alignment: center; }
+    Rectangle { x: 10px; y: parent.height - 6px; width: t.width; height: 3px; background: on ? hue : transparent; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A continuous control is a column of light with a white needle. The
+// amber band is the span a modulation cable can move it; the amber mark
+// is where it is right now.
+component LightCol inherits Rectangle {
+    in property <ControlItem> item;
+    in property <color> hue;
+    callback changed(float);
+    min-width: 44px;
+    max-width: 96px;
+    property <length> top: 22px;
+    property <length> span: self.height - 44px;
+    Text { y: 0; width: parent.width; height: 18px; text: item.label; color: item.modulated ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; horizontal-alignment: center; overflow: elide; }
+    Rectangle {
+        x: (parent.width - 8px) / 2;
+        y: top;
+        width: 8px;
+        height: span;
+        background: Sig.well;
+        Rectangle { y: parent.height * (1 - item.normalized); height: parent.height * item.normalized; background: hue.with-alpha(0.55); }
+        if item.modulated: Rectangle { x: -6px; width: 20px; y: parent.height * (1 - item.hi); height: parent.height * (item.hi - item.lo); border-width: 1px; border-color: Sig.amber.with-alpha(0.6); }
+        if item.modulated: Rectangle { x: -6px; width: 20px; y: parent.height * (1 - item.live) - 1px; height: 2px; background: Sig.amber; }
+    }
+    Rectangle { x: (parent.width - 28px) / 2; y: top + span * (1 - item.normalized) - 1px; width: 28px; height: 2px; background: Sig.white; }
+    Text { y: parent.height - 18px; width: parent.width; height: 18px; text: item.value; color: Sig.white; font-family: Sig.cond; font-size: 12px; horizontal-alignment: center; overflow: elide; }
+    TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.changed(clamp(1 - (self.mouse-y - top) / span, 0, 1)); }
+        }
+        moved => { if (self.pressed) { root.changed(clamp(1 - (self.mouse-y - top) / span, 0, 1)); } }
+    }
+}
+
+// The same control laid flat, for wings and lanes.
+component LightBar inherits Rectangle {
+    in property <ControlItem> item;
+    in property <color> hue;
+    callback changed(float);
+    height: 44px;
+    Text { y: 4px; width: parent.width; text: item.label; color: item.modulated ? Sig.amber : Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; overflow: elide; }
+    Rectangle {
+        y: 26px;
+        height: 4px;
+        background: Sig.well;
+        Rectangle { width: parent.width * item.normalized; background: hue; }
+        if item.modulated: Rectangle { x: parent.width * item.live - 1px; y: -4px; width: 2px; height: 12px; background: Sig.amber; }
+    }
+    Rectangle { x: parent.width * item.normalized - 1px; y: 20px; width: 2px; height: 16px; background: Sig.white; }
+    TouchArea {
+        mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.changed(clamp(self.mouse-x / self.width, 0, 1)); }
+        }
+        moved => { if (self.pressed) { root.changed(clamp(self.mouse-x / self.width, 0, 1)); } }
+    }
+}
+
+// The global strip: where you are, how many apps run, the master level and
+// the engine's health. It is the same on every environment.
+component GlobalStrip inherits Rectangle {
+    in property <int> tab;
+    in property <int> running;
+    in property <float> master;
+    in property <string> health;
+    callback go(int);
+    callback master-changed(float);
+    height: 48px;
+    background: Sig.black;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 12px;
+        spacing: 2px;
+        alignment: start;
+        WordTab { label: "STAGE"; on: tab == 7; clicked => { root.go(7); } }
+        WordTab { label: "SESSION"; on: tab == 8; clicked => { root.go(8); } }
+        WordTab { label: "ROUTING"; on: tab == 1; clicked => { root.go(1); } }
+        WordTab { label: "SYSTEM"; on: tab == 5; clicked => { root.go(5); } }
+        Rectangle { horizontal-stretch: 1; }
+        Text { text: running + " APPS"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; vertical-alignment: center; }
+        Rectangle { width: 14px; }
+        for h in [health]: Text { width: 150px; text: h; color: Sig.label; font-family: Sig.cond; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        Text { text: "OUT"; color: Sig.label; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
+        Rectangle {
+            width: 120px;
+            Rectangle { x: 8px; y: parent.height / 2 - 2px; width: parent.width - 16px; height: 4px; background: Sig.well; }
+            Rectangle { x: 8px; y: parent.height / 2 - 2px; width: (parent.width - 16px) * master; height: 4px; background: Sig.white.with-alpha(0.6); }
+            Rectangle { x: 8px + (parent.width - 16px) * master - 1px; y: parent.height / 2 - 9px; width: 2px; height: 18px; background: Sig.white; }
+            TouchArea {
+                mouse-cursor: ew-resize;
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.master-changed(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1)); } }
+                moved => { if (self.pressed) { root.master-changed(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1)); } }
+            }
+        }
+    }
+}
+
+// A running app in the wings: still live, still playable, one tap from the
+// stage. Its four first macros are real controls.
+component WingCard inherits Rectangle {
+    in property <ModuleItem> m;
+    callback stage;
+    callback set(int, float);
+    height: 116px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+    KindShape { x: 0; y: 12px; kind: m.shape; hue: m.hue; filled: m.peak > 0.01; }
+    Text { x: 28px; y: 8px; width: parent.width - 120px; height: 24px; text: m.title; color: m.hue; font-family: Sig.wide; font-weight: 800; font-size: 14px; vertical-alignment: center; overflow: elide; }
+    if m.pads: Text { x: parent.width - 132px; y: 8px; height: 24px; text: "PADS"; color: Sig.white; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
+    if m.mute: Text { x: parent.width - 92px; y: 8px; height: 24px; text: "MUTED"; color: Sig.red; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; }
+    Rectangle { x: parent.width - 48px; y: 18px; width: 48px; height: 3px; background: Sig.well; }
+    Rectangle { x: parent.width - 48px; y: 18px; width: 48px * min(m.peak, 1); height: 3px; background: m.peak > 0.98 ? Sig.red : m.hue; }
+    TouchArea { y: 0; height: 44px; mouse-cursor: pointer; clicked => { root.stage(); } }
+    Rectangle {
+        y: 44px;
+        height: 44px;
+        for c[i] in m.macros: LightBar {
+            visible: i < 4;
+            x: i * (parent.width + 10px) / 4;
+            width: (parent.width - 30px) / 4;
+            item: c;
+            hue: m.hue;
+            changed(v) => { root.set(i, v); }
+        }
+    }
+    Signal { y: 92px; height: 18px; width: parent.width; item: m; background: Sig.black; }
+}
+
+// One lane of the session: a chain read left to right, its head is its
+// mixer strip (level of what you hear, mute), its modulators sit at the
+// end. Tap an app to open it in place; the other lanes stay live.
+component LaneRow inherits Rectangle {
+    in property <LaneItem> lane;
+    in property <bool> open;
+    in property <ModuleItem> sel;
+    callback tap(int);
+    callback close;
+    callback full;
+    callback level(float);
+    callback mute;
+    callback set(int, float);
+    height: open ? 300px : 76px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+    // Head: the strip.
+    Text { x: 16px; y: 6px; width: 80px; height: 18px; text: lane.title; color: lane.hue; font-family: Sig.cond; font-weight: 600; font-size: 12px; letter-spacing: 1px; overflow: elide; }
+    Brk { x: 16px; y: 26px; width: 44px; height: 44px; label: "M"; hue: Sig.red; on: lane.mute; clicked => { root.mute(); } }
+    Rectangle {
+        x: 70px;
+        y: 28px;
+        width: 24px;
+        height: 42px;
+        Rectangle { x: 9px; width: 6px; background: Sig.well; }
+        Rectangle { x: 9px; width: 6px; y: parent.height * (1 - min(lane.peak, 1)); height: parent.height * min(lane.peak, 1); background: lane.mute ? Sig.idle : lane.hue; }
+        Rectangle { y: parent.height * (1 - lane.level) - 1px; height: 2px; background: Sig.white; }
+        TouchArea {
+            mouse-cursor: ns-resize;
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+            moved => { if (self.pressed) { root.level(clamp(1 - self.mouse-y / self.height, 0, 1)); } }
+        }
+    }
+    // The chain.
+    property <length> cw: min(170px, (root.width - 112px - 150px) / max(lane.cards.length, 1));
+    for c[i] in lane.cards: Rectangle {
+        x: 112px + i * cw;
+        y: 8px;
+        width: cw - 12px;
+        height: 60px;
+        background: c.selected && open ? lane.hue.with-alpha(0.14) : transparent;
+        KindShape { x: 6px; y: 8px; kind: c.shape; hue: lane.hue; filled: c.peak > 0.01; }
+        Text { x: 32px; y: 6px; width: parent.width - 36px; height: 24px; text: c.title; color: c.selected && open ? Sig.white : Sig.white.with-alpha(0.85); font-family: Sig.cond; font-weight: 600; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        Rectangle { x: 6px; y: 40px; width: parent.width - 12px; height: 3px; background: Sig.well; }
+        Rectangle { x: 6px; y: 40px; width: (parent.width - 12px) * min(c.peak, 1); height: 3px; background: lane.hue; }
+        if i + 1 < lane.cards.length: Rectangle { x: parent.width; y: 17px; width: 12px; height: 2px; background: lane.hue.with-alpha(0.7); }
+        TouchArea { mouse-cursor: pointer; clicked => { root.tap(c.id); } }
+    }
+    for c[i] in lane.mods: Rectangle {
+        x: parent.width - 150px;
+        y: 4px;
+        width: 140px;
+        height: 44px;
+        visible: i < 1;
+        KindShape { x: 0; y: 12px; kind: "modulator"; hue: Sig.amber; filled: c.peak > 0.01; }
+        Text { x: 26px; width: parent.width - 26px; height: parent.height; text: c.title; color: Sig.amber; font-family: Sig.cond; font-weight: 600; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        TouchArea { mouse-cursor: pointer; clicked => { root.tap(c.id); } }
+    }
+    if lane.mods.length > 1: Text { x: parent.width - 124px; y: 48px; text: "+" + (lane.mods.length - 1) + " MORE MOD"; color: Sig.amber.with-alpha(0.7); font-family: Sig.cond; font-size: 12px; }
+    if open: Rectangle {
+        x: 112px;
+        y: 76px;
+        width: parent.width - 128px;
+        height: 216px;
+        Text { x: 0; y: 0; height: 28px; text: sel.title; color: lane.hue; font-family: Sig.wide; font-weight: 800; font-size: 18px; vertical-alignment: center; }
+        Signal { x: 0; y: 36px; width: 300px; height: 120px; item: sel; big: true; background: Sig.black; }
+        HorizontalLayout {
+            x: 0;
+            y: 166px;
+            width: 300px;
+            height: 48px;
+            spacing: 8px;
+            alignment: start;
+            Brk { width: 90px; label: "FULL"; clicked => { root.full(); } }
+            Brk { width: 90px; label: "CLOSE"; hue: Sig.label; clicked => { root.close(); } }
+        }
+        HorizontalLayout {
+            x: 320px;
+            y: 0;
+            width: parent.width - 320px;
+            height: parent.height;
+            spacing: 6px;
+            for c[i] in sel.macros: LightCol { item: c; hue: lane.hue; changed(v) => { root.set(i, v); } }
+        }
+    }
+}
+
 export component ShellWindow inherits Window {
     title: "ROVE";
     // The device screen at its exact size, plus the pads on the desktop.
@@ -844,7 +1179,13 @@ export component ShellWindow inherits Window {
     in property <int> sound-count;
     in property <string> pads-play;
     in property <string> status;
-    in-out property <int> screen: 0;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj
+    in-out property <int> screen: 7;   // 0 home, 1 set, 2 app, 3 pedalboard, 4 busker, 5 settings, 6 dj, 7 stage, 8 session
+    // Stage and Session
+    in property <[LaneItem]> lanes;
+    in property <float> master-level: 1;
+    in-out property <int> wing: 0;      // 0 the running apps, 1 the library
+    in-out property <int> open-lane: -1;
+    callback set-master(float);
     in-out property <int> octave: 0;
     in property <int> base-note: 48;
 
@@ -929,6 +1270,16 @@ export component ShellWindow inherits Window {
             root.select(m.id);
         }
     }
+    function go(t: int) {
+        if (t == 1) { view-mode = 0; }
+        open-lane = -1;
+        screen = t;
+    }
+    function open-full() {
+        if (sel.app == "dj") { root.open-dj(); screen = 6; }
+        else if (sel.app == "looper") { root.open-busker(); screen = 4; }
+        else { root.select(sel.id); screen = 2; }
+    }
     function shift-octave(by: int) {
         root.all-off();
         octave = clamp(octave + by, -3, 3);
@@ -942,8 +1293,8 @@ export component ShellWindow inherits Window {
                 else if (picker-mode != 0) { picker-mode = 0; }
                 else if (saving) { saving = false; }
                 else if (link-from >= 0) { link-from = -1; }
-                else if (screen == 2) { screen = 1; }
-                else { screen = 0; }
+                else if (screen == 2) { screen = 7; }
+                else { screen = 7; }
                 return accept;
             }
             if (e.text == "z" || e.text == "x") { shift-octave(e.text == "z" ? -1 : 1); return accept; }
@@ -964,7 +1315,8 @@ export component ShellWindow inherits Window {
             VerticalLayout {
                 // Header
                 Rectangle {
-                    height: 56px;
+                    height: screen >= 7 ? 0px : 56px;
+                    visible: screen < 7;
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 10px;
@@ -976,8 +1328,9 @@ export component ShellWindow inherits Window {
                         Rectangle {
                             width: 70px;
                             Text { text: "ROVE"; color: Theme.text; font-size: 19px; font-weight: 700; letter-spacing: 3px; vertical-alignment: center; height: parent.height; }
-                            TouchArea { mouse-cursor: pointer; clicked => { screen = 0; } }
+                            TouchArea { mouse-cursor: pointer; clicked => { screen = 7; } }
                         }
+                        Button { label: "Stage"; clicked => { screen = 7; } }
                         Button { label: "Home"; active: screen == 0; clicked => { screen = 0; } }
                         if screen == 3 || pedal-items.length > 0: Button { label: "Pedals"; active: screen == 3; clicked => { screen = 3; } }
                         if screen == 4 || loops.length > 0: Button { label: "Busker"; active: screen == 4; clicked => { root.open-busker(); screen = 4; } }
@@ -995,6 +1348,159 @@ export component ShellWindow inherits Window {
 
                 Rectangle {
                     vertical-stretch: 1;
+
+                    // STAGE: one app performs; every other running app stays
+                    // live in the wings, one tap from the stage.
+                    if screen == 7: Rectangle {
+                        background: Sig.black;
+                        GlobalStrip { y: 0; tab: 7; running: modules.length; master: master-level; health: status; go(t) => { go(t); } master-changed(v) => { root.set-master(v); } }
+                        Rectangle {
+                            x: 0;
+                            y: 48px;
+                            width: 628px;
+                            height: parent.height - 48px;
+                            if !has-sel: VerticalLayout {
+                                alignment: center;
+                                padding: 40px;
+                                spacing: 16px;
+                                Text { text: "NOTHING ON STAGE"; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 22px; }
+                                Text { text: "Add an app from the Library. Every app you add keeps running when you move on."; color: Sig.label; font-size: 14px; wrap: word-wrap; }
+                                HorizontalLayout { alignment: start; Brk { width: 140px; height: 48px; label: "LIBRARY"; clicked => { wing = 1; root.filter(); } } }
+                            }
+                            if has-sel: Rectangle {
+                                KindShape { x: 16px; y: 14px; width: 28px; height: 28px; kind: sel.shape; hue: sel.hue; filled: true; }
+                                Text { x: 56px; y: 8px; height: 36px; width: 290px; text: sel.title; color: sel.hue; font-family: Sig.wide; font-weight: 800; font-size: 22px; vertical-alignment: center; overflow: elide; }
+                                Text { x: 56px; y: 44px; width: 290px; text: sel.about; color: Sig.label; font-size: 12px; overflow: elide; }
+                                HorizontalLayout {
+                                    x: 352px;
+                                    y: 8px;
+                                    width: 260px;
+                                    height: 48px;
+                                    spacing: 8px;
+                                    alignment: end;
+                                    Brk { width: 78px; label: "PADS"; hue: sel.hue; on: sel.pads; clicked => { root.pads(sel.id, !sel.pads); } }
+                                    Brk { width: 78px; label: "MUTE"; hue: Sig.red; on: sel.mute; clicked => { root.mix(sel.id, sel.level, !sel.mute); } }
+                                    Brk { width: 78px; label: "FULL"; clicked => { open-full(); } }
+                                }
+                                Signal { x: 16px; y: 72px; width: 596px; height: 150px; item: sel; big: true; background: Sig.black; }
+                                Rectangle { x: 16px; y: 234px; width: 596px; height: 1px; background: Sig.line; }
+                                HorizontalLayout {
+                                    x: 16px;
+                                    y: 244px;
+                                    width: 596px;
+                                    height: parent.height - 252px;
+                                    spacing: 8px;
+                                    for c[i] in sel.macros: LightCol { item: c; hue: sel.hue; changed(v) => { root.macro(sel.id, i, v); } }
+                                    LightCol {
+                                        item: { label: "LEVEL", value: round(sel.level * 100) + " %", normalized: sel.level, live: 0, modulated: false, lo: 0, hi: 0 };
+                                        hue: Sig.white;
+                                        changed(v) => { root.mix(sel.id, v, sel.mute); }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { x: 634px; y: 56px; width: 1px; height: parent.height - 64px; background: Sig.line; }
+                        Rectangle {
+                            x: 644px;
+                            y: 48px;
+                            width: 304px;
+                            height: parent.height - 48px;
+                            HorizontalLayout {
+                                y: 0;
+                                height: 44px;
+                                alignment: start;
+                                WordTab { label: "WINGS"; on: wing == 0; clicked => { wing = 0; } }
+                                WordTab { label: "LIBRARY"; on: wing == 1; clicked => { wing = 1; root.filter(); } }
+                            }
+                            if wing == 0 && modules.length <= (has-sel ? 1 : 0): Text {
+                                y: 60px;
+                                width: parent.width;
+                                text: "Apps you add wait here, still playing. Tap one to bring it on stage.";
+                                color: Sig.label;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                            if wing == 0: Flickable {
+                                y: 48px;
+                                height: parent.height - 48px;
+                                content-height: max(self.height, (modules.length - (has-sel ? 1 : 0)) * 116px);
+                                VerticalLayout {
+                                    width: parent.width;
+                                    alignment: start;
+                                    for m in modules: WingCard {
+                                        visible: !m.selected;
+                                        height: m.selected ? 0px : 116px;
+                                        m: m;
+                                        stage => { root.select(m.id); }
+                                        set(i, v) => { root.macro(m.id, i, v); }
+                                    }
+                                }
+                            }
+                            if wing == 1: Rectangle {
+                                y: 48px;
+                                height: parent.height - 48px;
+                                Field { y: 0; width: parent.width; placeholder: "Search " + app-count + " apps"; text <=> root.search; edited(t) => { root.filter(); } }
+                                HorizontalLayout {
+                                    y: 48px;
+                                    height: 44px;
+                                    alignment: start;
+                                    WordTab { label: "ALL"; on: shelf-kind == 0; clicked => { shelf-kind = 0; root.filter(); } }
+                                    WordTab { label: "SOUND"; on: shelf-kind == 1; clicked => { shelf-kind = 1; root.filter(); } }
+                                    WordTab { label: "EFFECT"; on: shelf-kind == 2; clicked => { shelf-kind = 2; root.filter(); } }
+                                    WordTab { label: "MOD"; on: shelf-kind == 3; clicked => { shelf-kind = 3; root.filter(); } }
+                                }
+                                Flickable {
+                                    y: 96px;
+                                    height: parent.height - 96px;
+                                    content-height: apps.length * 56px;
+                                    for a[i] in apps: Rectangle {
+                                        y: i * 56px;
+                                        height: 56px;
+                                        width: parent.width;
+                                        Rectangle { y: parent.height - 1px; height: 1px; background: Sig.line; }
+                                        KindShape { x: 0; y: 18px; kind: a.kind == "synth" ? "sound" : a.kind; hue: Sig.white; }
+                                        Text { x: 30px; y: 8px; width: parent.width - 86px; text: a.title; color: Sig.white; font-family: Sig.wide; font-weight: 800; font-size: 13px; overflow: elide; }
+                                        Text { x: 30px; y: 30px; width: parent.width - 86px; text: a.category; color: Sig.label; font-size: 12px; overflow: elide; }
+                                        Brk { x: parent.width - 48px; y: 6px; width: 44px; height: 44px; label: "+"; size: 18px; clicked => { root.add(a.id, a.release); wing = 0; } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // SESSION: every running app as lanes; the heads are the
+                    // mixer, an app opens in place and the rest stay live.
+                    if screen == 8: Rectangle {
+                        background: Sig.black;
+                        GlobalStrip { y: 0; tab: 8; running: modules.length; master: master-level; health: status; go(t) => { go(t); } master-changed(v) => { root.set-master(v); } }
+                        if lanes.length == 0: Text {
+                            x: 40px;
+                            y: 120px;
+                            text: "No apps running. Add one from the Library on the Stage.";
+                            color: Sig.label;
+                            font-size: 14px;
+                        }
+                        Flickable {
+                            y: 48px;
+                            height: parent.height - 48px;
+                            content-height: max(self.height, lanes.length * 76px + (open-lane >= 0 ? 224px : 0px));
+                            VerticalLayout {
+                                width: parent.width;
+                                alignment: start;
+                                for l[li] in lanes: LaneRow {
+                                    lane: l;
+                                    open: open-lane == li && has-sel;
+                                    sel: sel;
+                                    tap(id) => { root.select(id); open-lane = li; }
+                                    close => { open-lane = -1; }
+                                    full => { open-full(); }
+                                    level(v) => { root.mix(l.tail, v, l.mute); }
+                                    mute => { root.mix(l.tail, l.level, !l.mute); }
+                                    set(i, v) => { root.macro(sel.id, i, v); }
+                                }
+                            }
+                        }
+                    }
 
                     // HOME, Play: big doors to apps you just play.
                     if screen == 0 && home-tab == 0: VerticalLayout {

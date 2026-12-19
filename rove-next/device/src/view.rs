@@ -73,6 +73,27 @@ fn control_label(host: &Host, id: Id, key: &str) -> String {
     label(host, id, key, fallback)
 }
 
+/// The shell's shape for an app. The device's own reading (signal ports make
+/// a modulator) wins, then a declared profile can say the app is played
+/// (performance) or steps (sequencer) rather than a plain sound or effect.
+pub fn shape(
+    host: &Host,
+    registry: &rove_runtime::registry::Registry,
+    id: Id,
+    kind: &str,
+) -> String {
+    use rove_sdk::profile::Kind;
+    let declared = host
+        .instances()
+        .find(|i| i.0 == id)
+        .and_then(|(_, c, ..)| registry.profile(c.engine()))
+        .map(|p| p.kind);
+    match declared {
+        Some(k @ (Kind::Performance | Kind::Sequencer)) if kind != "modulator" => k.key().into(),
+        _ => kind.into(),
+    }
+}
+
 pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
     space
         .modules()
@@ -91,6 +112,7 @@ pub fn modules(host: &Host, space: &Space, scopes: &Scopes) -> Vec<ModuleView> {
                 app: app.clone().unwrap_or_default(),
                 title: title(host, m.id),
                 kind: space::kind(host, m.id).map_or("sound", |k| k.key()).into(),
+                shape: String::new(),
                 about: app.as_deref().map(about::describe).unwrap_or("").into(),
                 x: m.x,
                 y: m.y,

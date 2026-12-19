@@ -31,6 +31,8 @@ struct Args {
     /// Input channels for live input ("1", "1-2"), or "off".
     /// Input channels from the command line; None = the saved setting.
     input: Option<String>,
+    /// Start with a generated session of this many apps.
+    session: Option<usize>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -42,6 +44,7 @@ fn parse() -> Result<Args, String> {
         seconds: 0,
         no_audio: !cfg!(feature = "hardware"),
         input: None,
+        session: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -64,6 +67,10 @@ fn parse() -> Result<Args, String> {
                 args.input = Some(value);
             }
             "--no-audio" => args.no_audio = true,
+            "--session" => {
+                let n = it.next().ok_or("--session needs a number of apps")?;
+                args.session = Some(n.parse().map_err(|_| "--session needs a number of apps")?);
+            }
             "--seconds" => {
                 args.seconds = it
                     .next()
@@ -72,7 +79,7 @@ fn parse() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--input 1|1-2|off] [--screen-only] [--headless [--seconds N]]\n\
+                    "rove-device [--app ID[:RELEASE][,ID...]|none] [--store DIR] [--no-audio] [--input 1|1-2|off] [--session N] [--screen-only] [--headless [--seconds N]]\n\
                      Default Rack: rove_analog, rove_fm_keys. Store: {}",
                     catalog::default_store().display()
                 );
@@ -121,6 +128,9 @@ fn run() -> Result<(), String> {
         None,
         Arc::clone(&counters),
     )?;
+    if let Some(n) = args.session {
+        worker.send(rove_device::worker::Command::Session(n));
+    }
 
     // Either the real devices, or a stand-in that keeps real-time pace.
     let mut _null = None;

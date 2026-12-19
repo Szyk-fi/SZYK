@@ -435,6 +435,15 @@ impl Worker {
                 self.set_name = "New set".into();
                 self.show_selected();
             }
+            Command::Session(n) => {
+                self.release_held(None);
+                self.space.clear(&mut self.host);
+                self.set_name = format!("{n} apps");
+                let steps = crate::session_gen::plan(&self.snapshot.catalog, n);
+                let (host, r, store) = (&mut self.host, &self.registry, &self.store);
+                crate::session_gen::build(&mut self.space, host, r, store, &steps)?;
+                self.show_selected();
+            }
             _ => {}
         }
         Ok(())
@@ -593,6 +602,9 @@ impl Worker {
 
     pub fn snapshot(&mut self) -> Snapshot {
         self.snapshot.modules = crate::view::modules(&self.host, &self.space, &self.scopes);
+        for m in &mut self.snapshot.modules {
+            m.shape = crate::view::shape(&self.host, &self.registry, m.id, &m.kind);
+        }
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);
