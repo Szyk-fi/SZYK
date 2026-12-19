@@ -53,6 +53,8 @@ pub struct Worker {
     dj_held: Vec<(u8, usize, u32, f32)>,
     /// Keys down on DJ pads, for the pad lights.
     dj_lit: Vec<u8>,
+    clock: crate::studio::Clock,
+    writer: crate::studio::Writer,
     error: Option<String>,
 }
 
@@ -89,6 +91,8 @@ impl Worker {
             decks: crate::dj::Decks::default(),
             dj_held: Vec::with_capacity(16),
             dj_lit: Vec::with_capacity(16),
+            clock: crate::studio::Clock::default(),
+            writer: crate::studio::Writer::default(),
             error,
         };
         worker.snapshot.catalog = worker.catalog();
@@ -429,7 +433,48 @@ impl Worker {
                     .ok_or("no such control")?;
                 host.set(r, id, control, value.clamp(0.0, 1.0))
                     .map_err(|e| format!("control: {e:?}"))?;
+                if let Some(key) = crate::studio::live_key(host, id, index) {
+                    self.writer
+                        .touch(&self.clock, id, key, value.clamp(0.0, 1.0));
+                }
             }
+            Command::Tempo(bpm) => {
+                if crate::studio::holds_audio(host, &self.space) {
+                    return Err("clips hold audio at this tempo: clear them to change it".into());
+                }
+                if !self.clock.set_bpm(bpm) {
+                    return Err("tempo is 40 to 240 BPM".into());
+                }
+            }
+            Command::Bars(bars) => {
+                if !crate::studio::LENGTHS.contains(&bars) {
+                    return Err("clips are 1, 2, 4 or 8 bars".into());
+                }
+                self.clock.bars = bars;
+            }
+            Command::Click(on) => self.clock.click = on,
+            Command::Clip {
+                source,
+                clip,
+                action,
+            } => {
+                let rec = match action {
+                    crate::studio::ClipAction::Press => {
+                        crate::studio::ensure_recorder(host, r, store, &mut self.space, source)?
+                    }
+                    _ => crate::studio::recorder(host, &self.space, source)
+                        .ok_or("nothing recorded on this instrument")?,
+                };
+                crate::studio::act(host, r, &self.clock, rec, clip, action)?;
+            }
+            Command::Scene(clip) => {
+                crate::studio::scene(host, r, &self.space, &self.clock, clip)?;
+            }
+            Command::Write { app, on } => {
+                self.space.module(app)?;
+                self.writer.set_writing(app, on);
+            }
+            Command::ClearWrite(app) => self.writer.clear(app),
             Command::SaveSet(name) => {
                 let name = if name.trim().is_empty() {
                     self.set_name.clone()
@@ -601,6 +646,11 @@ impl Worker {
         input: Option<(&[f32; BLOCK], &[f32; BLOCK])>,
     ) -> Duration {
         let started = Instant::now();
+        for (app, key, value) in self.writer.tick(&self.clock) {
+            // A written move whose app is gone or whose control changed is
+            // dropped; the lane is cleaned up with the app.
+            let _ = self.host.set(&self.registry, app, key, value);
+        }
         let result = match input {
             Some((l, r)) => {
                 let peak = l.iter().chain(r).fold(0.0f32, |p, s| p.max(s.abs()));
@@ -615,6 +665,7 @@ impl Worker {
             right.fill(0.0);
             self.error = Some(format!("render: {e:?}"));
         }
+        self.clock.advance(left, right);
         let took = started.elapsed();
         self.scopes.record(&self.host);
         self.snapshot.blocks += 1;
@@ -633,6 +684,10 @@ impl Worker {
         }
         self.snapshot.rigs = crate::view::rigs(&self.space, &self.snapshot.modules);
         self.snapshot.current_rig = self.space.current_rig();
+        let space = &self.space;
+        self.writer.keep(|id| space.module(id).is_ok());
+        self.snapshot.studio =
+            crate::studio::view(&self.host, &self.space, &self.clock, &self.writer);
         self.snapshot.cables = crate::view::cables(&self.host);
         self.snapshot.chains = crate::view::chains(&self.host, &self.space);
         self.snapshot.pedals = crate::view::pedals(&self.host, &self.space);

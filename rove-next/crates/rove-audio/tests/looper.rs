@@ -242,3 +242,58 @@ fn a_long_partial_undo_is_heard_at_once_while_it_restores() {
     let undone = run(&mut l, 20_000, 128, &mut clock, false);
     assert_eq!(undone, first[70_000..90_000]);
 }
+
+#[test]
+fn a_queued_record_starts_on_its_frame_and_lasts_exactly_the_bar_length() {
+    let mut l = Looper::with_seconds([1.0; TRACKS], 0.0, 4).expect("looper");
+    l.prepare(CONFIG).expect("prepare");
+    let mut clock = 0;
+    // Bar grid: 1000 frames; the press comes 300 frames before the line.
+    assert!(l.set_parameter(RECORD_FRAMES, 1000.0));
+    assert!(l.set_parameter(QUEUE_IN, 300.0));
+    mode(&mut l, 0, RECORD);
+    assert_eq!(l.report(QUEUED), Some(1.0));
+    run(&mut l, 300, 77, &mut clock, true);
+    assert_eq!(l.report(STATUS), Some(EMPTY), "nothing before the line");
+    run(&mut l, 1, 1, &mut clock, true);
+    assert_eq!(l.report(STATUS), Some(RECORDING));
+    assert_eq!(l.report(QUEUED), Some(0.0));
+    // A play press mid-take does not cut it short: the bar length wins.
+    mode(&mut l, 0, PLAY);
+    run(&mut l, 999, 77, &mut clock, true);
+    assert_eq!(l.report(STATUS), Some(PLAYING));
+    assert_eq!(l.report(SECONDS), Some(1000.0 / RATE as f32));
+    // Playback is what came in from frame 300 to 1300, on repeat.
+    let out = run(&mut l, 2000, 64, &mut clock, false);
+    for (i, s) in out.iter().enumerate() {
+        assert_eq!(*s, signal(300 + (i as u64 % 1000)), "frame {i}");
+    }
+}
+
+#[test]
+fn synced_loops_of_different_lengths_all_keep_their_bars() {
+    let mut l = looper();
+    let mut clock = 0;
+    assert!(l.set_parameter(RECORD_FRAMES, 800.0));
+    mode(&mut l, 0, RECORD);
+    run(&mut l, 800, 64, &mut clock, true);
+    // A second loop twice as long, started on the next line, is kept even
+    // though it is not a whole number of the first in free-looper terms.
+    assert!(l.set_parameter(RECORD_FRAMES, 1600.0));
+    mode(&mut l, 1, RECORD);
+    run(&mut l, 1600, 64, &mut clock, true);
+    assert_eq!(l.report(4 + STATUS), Some(PLAYING));
+    assert_eq!(l.report(4 + SECONDS), Some(1600.0 / RATE as f32));
+    assert_eq!(l.report(STATUS), Some(PLAYING));
+}
+
+#[test]
+fn bad_queue_and_length_values_are_refused() {
+    let mut l = looper();
+    assert!(!l.set_parameter(QUEUE_IN, -1.0));
+    assert!(!l.set_parameter(QUEUE_IN, 0.5));
+    assert!(!l.set_parameter(RECORD_FRAMES, f32::NAN));
+    assert!(!l.set_parameter(RECORD_FRAMES, 1.0e9));
+    assert!(Looper::with_seconds([1.0; TRACKS], 0.0, 0).is_none());
+    assert!(Looper::with_seconds([1.0; TRACKS], 0.0, MAX_SECONDS + 1).is_none());
+}

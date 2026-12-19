@@ -108,6 +108,25 @@ pub enum Command {
         mute: bool,
         solo: bool,
     },
+    /// Studio: tempo in BPM, record length in bars, the click.
+    Tempo(f64),
+    Bars(u32),
+    Click(bool),
+    /// Studio: one clip of an instrument (its recorder is made when needed).
+    Clip {
+        source: Id,
+        clip: usize,
+        action: crate::studio::ClipAction,
+    },
+    /// Studio: play clip `n` of every instrument that has one, from the
+    /// next bar; `None` stops every clip.
+    Scene(Option<usize>),
+    /// Studio: write an app's control moves into looping lanes.
+    Write {
+        app: Id,
+        on: bool,
+    },
+    ClearWrite(Id),
     /// Open an app on its own, from the app browser: a rig of one.
     AddAlone {
         id: String,
@@ -357,6 +376,29 @@ pub struct AppView {
     pub actions: Vec<(String, String)>,
 }
 
+/// The studio: clock, record length, and a row per instrument.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StudioView {
+    pub bpm: f64,
+    pub bar: u64,
+    pub beat: u64,
+    pub bars: u32,
+    pub click: bool,
+    /// Clips hold audio at this tempo: changing it would put them out of time.
+    pub tempo_locked: bool,
+    pub rows: Vec<StudioRow>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StudioRow {
+    pub source: Id,
+    pub recorder: Option<Id>,
+    pub clips: [crate::studio::ClipView; crate::studio::CLIPS],
+    pub writing: bool,
+    /// Controls with written moves.
+    pub lanes: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub catalog: Vec<Tile>,
@@ -387,6 +429,7 @@ pub struct Snapshot {
     /// person is in (None on Home).
     pub rigs: Vec<RigView>,
     pub current_rig: Option<u32>,
+    pub studio: StudioView,
     pub crossfader: f32,
     pub library: Vec<(String, std::path::PathBuf)>,
     pub music_dir: String,

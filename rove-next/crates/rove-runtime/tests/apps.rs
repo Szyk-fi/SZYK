@@ -14,6 +14,7 @@ fn registered_apps_have_valid_unique_controls_and_independent_state() {
         "bowed_string",
         "braids_fold",
         "capture_loop",
+        "clips",
         "clock_delay",
         "cloud_grains",
         "collision_shaker",

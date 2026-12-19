@@ -121,6 +121,9 @@ pub fn native_buffer_bytes(state: &State) -> u64 {
         }
         "stereo_delay" => rove_audio::stereo_delay::buffer_bytes(rate),
         crate::looper_app::ID => rove_audio::looper::buffer_bytes(rate),
+        crate::looper_app::CLIPS_ID => {
+            rove_audio::looper::buffer_bytes_for(rate, crate::looper_app::CLIP_SECONDS)
+        }
         // Tracks are loaded later and owned by the deck screen's library.
         crate::dj_app::ID => std::mem::size_of::<rove_audio::dj::Dj>() as u64,
         crate::texture_app::ID => {

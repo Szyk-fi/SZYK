@@ -25,44 +25,8 @@ use track::{finish, Region, State, Track};
 mod track;
 use rove_sdk::{AudioConfig, PrepareError, Processor};
 
-pub const TRACKS: usize = 4;
-/// Longest loop a track holds. 60 s of stereo, twice for undo, is 46 MB a
-/// track at 48 kHz: small next to the device's 8 GB.
-pub const MAX_SECONDS: usize = 60;
-
-/// Per-track mode parameter: `track * 4 + MODE`.
-pub const MODE: u32 = 0;
-/// Per-track playback level parameter: `track * 4 + LEVEL`.
-pub const LEVEL: u32 = 1;
-/// How loud the live input passes through, 0..1.
-pub const DRY: u32 = 16;
-
-pub const STOP: u8 = 0;
-pub const PLAY: u8 = 1;
-pub const RECORD: u8 = 2;
-pub const OVERDUB: u8 = 3;
-pub const CLEAR: u8 = 4;
-pub const UNDO: u8 = 5;
-
-/// Report ids, read back with [`Processor::report`]: `track * 4 + n`.
-pub const STATUS: u32 = 0;
-pub const POSITION: u32 = 1;
-pub const SECONDS: u32 = 2;
-pub const CAN_UNDO: u32 = 3;
-/// The base loop's length in seconds (0 while every track is empty).
-pub const BASE_SECONDS: u32 = 16;
-
-/// Values of the STATUS report.
-pub const EMPTY: f32 = 0.0;
-pub const STOPPED: f32 = 1.0;
-pub const PLAYING: f32 = 2.0;
-pub const RECORDING: f32 = 3.0;
-pub const OVERDUBBING: f32 = 4.0;
-
-pub fn buffer_bytes(rate: u32) -> u64 {
-    // TRACKS tracks x 2 buffers x 2 channels.
-    (TRACKS * 2 * 2 * MAX_SECONDS) as u64 * u64::from(rate) * std::mem::size_of::<f32>() as u64
-}
+mod numbers;
+pub use numbers::*;
 
 pub struct Looper {
     tracks: [Track; TRACKS],
@@ -73,14 +37,30 @@ pub struct Looper {
     base: usize,
     rate: f32,
     smoothing: u32,
+    seconds: usize,
+    queue_in: u64,
+    /// A command waiting for its frame: (mode, value of `now` it fires at).
+    pending: [Option<(u8, u64)>; TRACKS],
+    record_frames: usize,
 }
 
 impl Looper {
     pub fn new(levels: [f32; TRACKS], dry: f32) -> Option<Self> {
-        if !levels.iter().chain([&dry]).all(|v| (0.0..=1.0).contains(v)) {
+        Self::with_seconds(levels, dry, MAX_SECONDS)
+    }
+
+    /// A looper whose tracks hold `seconds` each (1..=MAX_SECONDS).
+    pub fn with_seconds(levels: [f32; TRACKS], dry: f32, seconds: usize) -> Option<Self> {
+        if !levels.iter().chain([&dry]).all(|v| (0.0..=1.0).contains(v))
+            || !(1..=MAX_SECONDS).contains(&seconds)
+        {
             return None;
         }
         Some(Self {
+            seconds,
+            queue_in: 0,
+            pending: [None; TRACKS],
+            record_frames: 0,
             tracks: levels.map(Track::new),
             dry,
             dry_ramp: Ramp::new(dry),
@@ -92,7 +72,21 @@ impl Looper {
     }
 
     fn command(&mut self, t: usize, mode: u8) {
-        let base = self.base;
+        if self.queue_in > 0 && t < TRACKS {
+            self.pending[t] = Some((mode, self.now.wrapping_add(self.queue_in)));
+            self.queue_in = 0;
+            return;
+        }
+        self.run(t, mode);
+    }
+
+    fn run(&mut self, t: usize, mode: u8) {
+        if let Some(p) = self.pending.get_mut(t) {
+            *p = None;
+        }
+        let synced = self.record_frames > 0;
+        let base = if synced { 0 } else { self.base };
+        let record_frames = self.record_frames;
         let now = self.now;
         let Some(track) = self.tracks.get_mut(t) else {
             return;
@@ -107,7 +101,7 @@ impl Looper {
                 track.origin = now;
                 track.recorded = 0;
                 track.len = 0;
-                track.finish_at = None;
+                track.finish_at = synced.then(|| record_frames.min(track.capacity()));
                 track.after = State::Playing;
                 track.undo = None;
                 track.restore = None;
@@ -139,7 +133,10 @@ impl Looper {
             State::Empty => {}
             State::Recording => {
                 track.after = wanted;
-                if base == 0 {
+                if synced && track.finish_at.is_some() {
+                    // The take runs to its bar length; the press only says
+                    // what to do after it.
+                } else if base == 0 {
                     finish(track, base);
                 } else {
                     // Run on to the next whole number of base loops.
@@ -155,7 +152,7 @@ impl Looper {
                 track.state = wanted;
             }
         }
-        if base == 0 {
+        if base == 0 && !synced {
             if let Some(t) = self.tracks.get(t) {
                 if t.len > 0 {
                     self.base = t.len;
@@ -201,7 +198,7 @@ impl Processor for Looper {
         }
         self.rate = config.sample_rate as f32;
         self.smoothing = (self.rate * 0.01).round() as u32;
-        let frames = config.sample_rate as usize * MAX_SECONDS;
+        let frames = config.sample_rate as usize * self.seconds;
         for track in &mut self.tracks {
             *track = Track::new(track.gain);
             track.buffers = [vec![0.0; frames * 2], vec![0.0; frames * 2]];
@@ -209,6 +206,7 @@ impl Processor for Looper {
         self.dry_ramp = Ramp::new(self.dry);
         self.now = 0;
         self.base = 0;
+        self.pending = [None; TRACKS];
         Ok(())
     }
 
@@ -217,6 +215,14 @@ impl Processor for Looper {
             track.restore_chunk();
         }
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            for t in 0..TRACKS {
+                if let Some((mode, at)) = self.pending[t] {
+                    if at == self.now {
+                        self.run(t, mode);
+                    }
+                }
+            }
+            let base = if self.record_frames > 0 { 0 } else { self.base };
             let (in_l, in_r) = (finite_sample(*l), finite_sample(*r));
             let dry = self.dry_ramp.tick();
             let (mut out_l, mut out_r) = (in_l * dry, in_r * dry);
@@ -236,11 +242,11 @@ impl Processor for Looper {
                         if full || due {
                             if full && track.finish_at.is_none() {
                                 track.after = State::Playing;
-                                if let Some(loops) = track.recorded.checked_div(self.base) {
-                                    track.finish_at = Some(loops.max(1) * self.base);
+                                if let Some(loops) = track.recorded.checked_div(base) {
+                                    track.finish_at = Some(loops.max(1) * base);
                                 }
                             }
-                            finish(track, self.base);
+                            finish(track, base);
                             finished = finished.or(Some(t));
                         }
                     }
@@ -276,7 +282,7 @@ impl Processor for Looper {
                 }
             }
             if let Some(t) = finished {
-                if self.base == 0 {
+                if self.base == 0 && self.record_frames == 0 {
                     self.base = self.tracks.get(t).map_or(0, |t| t.len);
                 }
             }
@@ -291,6 +297,20 @@ impl Processor for Looper {
             return false;
         }
         match id {
+            // Whole frames only, and never more than a track holds, so a
+            // bad value is refused instead of queuing forever.
+            QUEUE_IN | RECORD_FRAMES
+                if value >= 0.0
+                    && value.fract() == 0.0
+                    && value <= (self.seconds as f32 * self.rate.max(1.0)) =>
+            {
+                if id == QUEUE_IN {
+                    self.queue_in = value as u64;
+                } else {
+                    self.record_frames = value as usize;
+                }
+                true
+            }
             DRY if (0.0..=1.0).contains(&value) => {
                 self.dry = value;
                 self.dry_ramp.set(value, self.smoothing)
@@ -319,6 +339,10 @@ impl Processor for Looper {
     fn report(&self, id: u32) -> Option<f32> {
         if id == BASE_SECONDS {
             return Some(self.base as f32 / self.rate.max(1.0));
+        }
+        if (QUEUED..QUEUED + TRACKS as u32).contains(&id) {
+            let t = (id - QUEUED) as usize;
+            return Some(f32::from(u8::from(self.pending[t].is_some())));
         }
         if (id as usize) < TRACKS * 4 {
             return self.track_report(id as usize / 4, id % 4);

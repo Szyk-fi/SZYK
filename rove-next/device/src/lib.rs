@@ -33,6 +33,7 @@ pub mod session_gen;
 pub mod sets;
 pub mod settings;
 pub mod space;
+pub mod studio;
 pub mod view;
 pub mod visual;
 pub mod wave_raster;
