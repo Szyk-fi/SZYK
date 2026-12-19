@@ -4,6 +4,7 @@
     python3 tools/app_maker_skills/skills.py learn "granular synthesis"
     python3 tools/app_maker_skills/skills.py learn "spring reverb" --url https://example.org/springs --crawl 20
     python3 tools/app_maker_skills/skills.py list
+    python3 tools/app_maker_skills/skills.py library fetch     (download the curated library first: see library.py)
 
 Two folders. The skills folder (--root) holds what App Maker reads: one note per skill, <slug>.md, in the
 same format as the app's own LEARN SKILL notes (so SKILLS and ENABLE / DISABLE work on it), plus
@@ -213,8 +214,9 @@ def arxiv(f: Fetcher, phrase: str, limit: int) -> list[dict]:
     return out
 
 
-def crawl(f: Fetcher, seeds: list[str], limit: int) -> list[dict]:
-    """Seed pages and same-site links from them, breadth first, robots.txt respected."""
+def crawl(f: Fetcher, seeds: list[str], limit: int, prefix: str | None = None) -> list[dict]:
+    """Seed pages and same-site links from them, breadth first, robots.txt respected. With prefix, only links
+    that start with it are followed (one book on a big site, not the whole site)."""
     out, seen, queue = [], set(), list(seeds)
     while queue and len(out) < limit:
         url = queue.pop(0)
@@ -228,7 +230,8 @@ def crawl(f: Fetcher, seeds: list[str], limit: int) -> list[dict]:
         if len(text) > 400:
             out.append({"url": url, "title": title or url, "licence": "unknown: check the site before sharing", "text": text})
         host = urllib.parse.urlparse(url).netloc
-        queue += [l for l in links if urllib.parse.urlparse(l).netloc == host and l not in seen]
+        queue += [l for l in links if urllib.parse.urlparse(l).netloc == host and l not in seen
+                  and (prefix is None or l.startswith(prefix))]
     return out
 
 
@@ -360,10 +363,21 @@ def note_path(root: str, name: str) -> str:
 
 
 def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, papers: int, max_chunks: int,
-          schema_path: str, fetcher: Fetcher | None = None, post=None, store: str | None = None) -> dict:
+          schema_path: str, fetcher: Fetcher | None = None, post=None, store: str | None = None,
+          library_dir: str | None = None, own_dir: str | None = None, run=None) -> dict:
+    """Your own files and the downloaded library come first (their best-matching passages, up to two thirds of
+    max_chunks); the web (Wikipedia, arXiv, --url pages) fills the rest."""
+    import library as lib_mod
     f = fetcher or Fetcher()
-    home = os.path.join(store or default_store(root), slug(phrase))
+    store = store or default_store(root)
+    home = os.path.join(store, slug(phrase))
     os.makedirs(os.path.join(home, "raw"), exist_ok=True)
+    status(home, phrase=phrase, stage="reading the library", done=0, total=0)
+    lib = lib_mod.load()
+    kw = {"run": run} if run else {}
+    local = lib_mod.docs(library_dir or os.path.join(store, "library"), lib, phrase,
+                         own=own_dir or os.path.join(store, "my-files"), **kw)
+    local_parts = lib_mod.pick(local, lib, phrase, CHUNK, (max_chunks * 2) // 3 if (urls or wiki or papers) else max_chunks)
     status(home, phrase=phrase, stage="gathering", done=0, total=0)
     docs = wikipedia(f, phrase, wiki) + arxiv(f, phrase, papers) + (crawl(f, urls, crawl_pages) if urls else [])
     sources = []
@@ -372,15 +386,20 @@ def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, 
         with open(os.path.join(home, "raw", name), "w") as fh:
             fh.write(d["text"])
         sources.append({k: d[k] for k in ("url", "title", "licence")} | {"file": name, "fetched": _dt.datetime.now().isoformat(timespec="seconds")})
+    used = []
+    for d, _ in local_parts:
+        if d not in used:
+            used.append(d)
+    sources = [{"url": d["url"], "title": d["title"], "licence": d["licence"], "file": d.get("file", d["url"])} for d in used] + sources
     with open(os.path.join(home, "sources.json"), "w") as fh:
         json.dump(sources, fh, indent=1)
-    if not docs:
+    if not docs and not local_parts:
         status(home, phrase=phrase, stage="failed", error="nothing found (offline, or no matching sources)")
         raise SystemExit(f"nothing found for {phrase!r}")
 
     with open(schema_path) as fh:
         schema = chunk_schema(json.load(fh))
-    parts = list(chunks(docs))[:max_chunks]
+    parts = (local_parts + list(chunks(docs)))[:max_chunks]
     answers = []
     for i, (d, text) in enumerate(parts):
         status(home, phrase=phrase, stage="distilling", done=i, total=len(parts))
@@ -389,7 +408,8 @@ def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, 
             answers.append(generate_json(prompt, schema, SYSTEM, post=post))
         except Exception as e:  # one bad chunk (timeout, invalid JSON) costs that chunk, not the skill
             print(f"chunk {i}: {e}", file=sys.stderr)
-    skill = merge(phrase, answers, len(docs))
+    skill = merge(phrase, answers, len(sources))
+    skill["from_library"] = len(used)
     with open(os.path.join(home, "skill.json"), "w") as fh:
         json.dump(skill, fh, indent=1)
     os.makedirs(root, exist_ok=True)
@@ -398,7 +418,7 @@ def learn(phrase: str, root: str, urls: list[str], crawl_pages: int, wiki: int, 
         fh.write(f"# {phrase}\n\n{notes(skill)}\n\n## Collected sources\n{listed}\n\nFull text and source list: {home}\n")
     with open(os.path.join(root, slug(phrase) + ".votes.json"), "w") as fh:
         json.dump({"phrase": phrase, "checklist_votes": skill["checklist_votes"]}, fh, indent=1)
-    status(home, phrase=phrase, stage="done", done=len(parts), total=len(parts), sources=len(docs))
+    status(home, phrase=phrase, stage="done", done=len(parts), total=len(parts), sources=len(sources))
     return skill
 
 
@@ -415,13 +435,35 @@ def main(argv=None):
     l.add_argument("--papers", type=int, default=25, help="most arXiv abstracts")
     l.add_argument("--max-chunks", type=int, default=40, help="most text chunks sent to Ollama (about 10-30 s each)")
     l.add_argument("--schema", default=os.path.join(HERE, "checklist_schema.json"))
+    l.add_argument("--library", help="downloaded library folder; default <store>/library")
+    l.add_argument("--mine", help="folder of your own files; default <store>/my-files")
     ls = sub.add_parser("list", help="list skill packs")
     ls.add_argument("--root", default=default_root())
+    lb = sub.add_parser("library", help="the curated source library: list it, or download it to the drive")
+    lb.add_argument("action", choices=["list", "fetch"])
+    lb.add_argument("--dest", help="default <store>/library")
+    lb.add_argument("--only", action="append", default=[], help="a source id (repeatable)")
+    lb.add_argument("--topic", action="append", default=[], help="only sources with this topic (repeatable)")
+    lb.add_argument("--force", action="store_true", help="download again even if already on disk")
     a = ap.parse_args(argv)
     if a.cmd == "learn":
-        s = learn(a.phrase, a.root, a.url, a.crawl, a.wiki, a.papers, a.max_chunks, a.schema, store=a.store)
-        print(f"learned {s['phrase']!r} from {s['sources']} sources: {len(s['techniques'])} techniques, {len(s['parameters'])} parameters")
+        s = learn(a.phrase, a.root, a.url, a.crawl, a.wiki, a.papers, a.max_chunks, a.schema, store=a.store,
+                  library_dir=a.library, own_dir=a.mine)
+        print(f"learned {s['phrase']!r} from {s['sources']} sources ({s['from_library']} from your files and the library): "
+              f"{len(s['techniques'])} techniques, {len(s['parameters'])} parameters")
         print(note_path(a.root, slug(a.phrase)))
+    elif a.cmd == "library":
+        import library as lib_mod
+        lib = lib_mod.load()
+        dest = a.dest or os.path.join(default_store(default_root()), "library")
+        if a.action == "list":
+            for src in lib["sources"]:
+                print(f"{src['id']:22} {src['kind']:5} {', '.join(src['topics'][:4]):40} {src['url']}")
+        else:
+            res = lib_mod.fetch(lib, dest, only=a.only, topics=a.topic, force=a.force, log=lambda m: print(m, flush=True))
+            bad = [r["id"] for r in res if not r.get("ok")]
+            print(f"{len(res) - len(bad)} of {len(res)} sources ready in {dest}" + (f"; failed: {', '.join(bad)}" if bad else ""))
+            print(os.path.join(dest, "LIBRARY.md"))
     else:
         for name in sorted(os.listdir(a.root)) if os.path.isdir(a.root) else []:
             stem, ext = os.path.splitext(name)
