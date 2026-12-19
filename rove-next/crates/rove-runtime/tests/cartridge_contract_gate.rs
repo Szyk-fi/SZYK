@@ -90,6 +90,7 @@ fn every_shipped_cartridge_passes_the_install_and_audition_contract() {
     }
     // Every newly shipped engine release must remain covered as well.
     for (id, release) in [
+        ("rove_afterimage", 1),
         ("rove_modal", 1),
         ("rove_modal", 2),
         ("rove_phase", 1),

@@ -190,6 +190,7 @@ pub fn registry() -> Result<Registry, RegistryError> {
         registry.register(entry)?;
     }
     signal_apps::register(&mut registry)?;
+    crate::afterimage_app::register(&mut registry)?;
     crate::braids_app::register(&mut registry)?;
     crate::quad_ramp_app::register(&mut registry)?;
     crate::classic_tide_app::register(&mut registry)?;
