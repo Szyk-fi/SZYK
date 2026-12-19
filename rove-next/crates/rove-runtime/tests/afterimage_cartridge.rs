@@ -161,15 +161,34 @@ fn shared_performance_controls_route_audio_and_recall_user_banks() {
         include_str!("../../../cartridges/rove_afterimage-1.roveapp"),
         include_str!("../../../cartridges/rove_analog-1.roveapp"),
     ] {
-        store.install(&registry, &Cartridge::decode(&registry, source).expect("package")).expect("install");
+        store
+            .install(
+                &registry,
+                &Cartridge::decode(&registry, source).expect("package"),
+            )
+            .expect("install");
     }
     let mut host = Host::new().expect("host");
-    let synth = host.launch(&registry, &store, "rove_analog", 1).expect("synth");
-    let fx = host.launch(&registry, &store, "rove_afterimage", 1).expect("effect");
+    let synth = host
+        .launch(&registry, &store, "rove_analog", 1)
+        .expect("synth");
+    let fx = host
+        .launch(&registry, &store, "rove_afterimage", 1)
+        .expect("effect");
     let mut session = Session::new(&root.join("bank")).expect("session");
-    session.command(&mut host, &registry, AfterimageCommand::NextInput).expect("send");
+    session
+        .command(&mut host, &registry, AfterimageCommand::NextInput)
+        .expect("send");
     assert_eq!(session.note_target(&host), Some(synth));
-    host.note(synth, NoteEvent::On { channel: 0, key: 60, velocity: 127 }).expect("note");
+    host.note(
+        synth,
+        NoteEvent::On {
+            channel: 0,
+            key: 60,
+            velocity: 127,
+        },
+    )
+    .expect("note");
     session.cc(&mut host, &registry, (0, 9, 0, 0)).expect("mix");
     session.pad(&mut host, 12, true).expect("record");
     let (mut l, mut r) = ([0.0; TARGET.max_frames], [0.0; TARGET.max_frames]);
@@ -180,20 +199,41 @@ fn shared_performance_controls_route_audio_and_recall_user_banks() {
     session.pad(&mut host, 13, true).expect("play");
     let saved = host.afterimage_capture(fx).expect("completed");
     assert!(saved.audio.frames.iter().flatten().any(|v| v.abs() > 0.001));
-    session.command(&mut host, &registry, AfterimageCommand::Select(15)).expect("select");
-    session.command(&mut host, &registry, AfterimageCommand::Save).expect("save");
-    session.cc(&mut host, &registry, (0, 34, 127, 0)).expect("erase");
+    session
+        .command(&mut host, &registry, AfterimageCommand::Select(15))
+        .expect("select");
+    session
+        .command(&mut host, &registry, AfterimageCommand::Save)
+        .expect("save");
+    session
+        .cc(&mut host, &registry, (0, 34, 127, 0))
+        .expect("erase");
     assert_eq!(host.afterimage_status(fx), Some((PhraseState::Empty, 0)));
-    session.program(&mut host, &registry, 0, 59).expect("recall");
-    assert_eq!(host.afterimage_capture(fx).expect("recalled").audio, saved.audio);
-    session.command(&mut host, &registry, AfterimageCommand::Channel(2)).expect("channel");
-    session.cc(&mut host, &registry, (0, 9, 127, 0)).expect("ignore");
+    session
+        .program(&mut host, &registry, 0, 59)
+        .expect("recall");
+    assert_eq!(
+        host.afterimage_capture(fx).expect("recalled").audio,
+        saved.audio
+    );
+    session
+        .command(&mut host, &registry, AfterimageCommand::Channel(2))
+        .expect("channel");
+    session
+        .cc(&mut host, &registry, (0, 9, 127, 0))
+        .expect("ignore");
     assert_eq!(host.state(fx).expect("state").get("mix"), Some(0.0));
-    session.cc(&mut host, &registry, (2, 9, 127, 0)).expect("apply");
+    session
+        .cc(&mut host, &registry, (2, 9, 127, 0))
+        .expect("apply");
     assert_eq!(host.state(fx).expect("state").get("mix"), Some(1.0));
-    session.command(&mut host, &registry, AfterimageCommand::Clock(true)).expect("clock");
+    session
+        .command(&mut host, &registry, AfterimageCommand::Clock(true))
+        .expect("clock");
     for tick in 0..=24 {
-        session.realtime(&mut host, 0xF8, 400_000 * tick / 24).expect("pulse");
+        session
+            .realtime(&mut host, 0xF8, 400_000 * tick / 24)
+            .expect("pulse");
     }
     assert_eq!(host.state(fx).expect("state").get("bpm"), Some(150.0));
     let _ = std::fs::remove_dir_all(root);

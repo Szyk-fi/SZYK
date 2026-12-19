@@ -62,9 +62,16 @@ impl Session {
             *item = bank.occupied(slot as u8).map_err(err)?;
         }
         Ok(Self {
-            bank, occupied, clipboard: None, selected: 0, channel: 0,
-            expression: 0, clock: false, tempo: Tempo::default(),
-            tap_origin: std::time::Instant::now(), burst_owner: None,
+            bank,
+            occupied,
+            clipboard: None,
+            selected: 0,
+            channel: 0,
+            expression: 0,
+            clock: false,
+            tempo: Tempo::default(),
+            tap_origin: std::time::Instant::now(),
+            burst_owner: None,
         })
     }
 
@@ -83,7 +90,8 @@ impl Session {
                 PhraseState::Playing => "Playing",
                 PhraseState::Overdub => "Overdub",
                 PhraseState::Stopped => "Stopped",
-            }.into(),
+            }
+            .into(),
             seconds: frames as f32 / TARGET.sample_rate as f32,
             slot: self.selected,
             occupied: self.occupied[usize::from(self.selected)],
@@ -96,7 +104,8 @@ impl Session {
     }
 
     fn input_source(&self, host: &Host, id: Id) -> Option<Id> {
-        host.audio_patches().find_map(|(source, target)| (target == id).then_some(source))
+        host.audio_patches()
+            .find_map(|(source, target)| (target == id).then_some(source))
     }
 
     fn input_label(&self, host: &Host, id: Id) -> String {
@@ -111,15 +120,25 @@ impl Session {
             return Some(focused);
         }
         let source = self.input_source(host, focused)?;
-        host.state(source)?.descriptor().note_input.then_some(source)
+        host.state(source)?
+            .descriptor()
+            .note_input
+            .then_some(source)
     }
 
     fn next_input(&self, host: &mut Host, id: Id) -> Result<(), String> {
-        let sources: Vec<_> = host.audio_endpoints().map(|(source, _)| source)
-            .filter(|&source| source != id).collect();
+        let sources: Vec<_> = host
+            .audio_endpoints()
+            .map(|(source, _)| source)
+            .filter(|&source| source != id)
+            .collect();
         let current = self.input_source(host, id);
         let next = if let Some(source) = current {
-            sources.iter().position(|&s| s == source).and_then(|i| sources.get(i + 1)).copied()
+            sources
+                .iter()
+                .position(|&s| s == source)
+                .and_then(|i| sources.get(i + 1))
+                .copied()
         } else {
             sources.first().copied()
         };
@@ -136,8 +155,15 @@ impl Session {
         host.focus().filter(|&id| host.is_afterimage(id))
     }
 
-    pub fn command(&mut self, host: &mut Host, r: &Registry, command: AfterimageCommand) -> Result<(), String> {
-        let Some(id) = Self::focused(host) else { return Ok(()) };
+    pub fn command(
+        &mut self,
+        host: &mut Host,
+        r: &Registry,
+        command: AfterimageCommand,
+    ) -> Result<(), String> {
+        let Some(id) = Self::focused(host) else {
+            return Ok(());
+        };
         match command {
             AfterimageCommand::Select(slot) if slot < SLOTS => self.selected = slot,
             AfterimageCommand::Recall => {
@@ -145,7 +171,9 @@ impl Session {
                     host.afterimage_recall(r, id, &preset).map_err(err)?;
                 }
             }
-            AfterimageCommand::Copy => self.clipboard = Some(host.afterimage_capture(id).map_err(err)?),
+            AfterimageCommand::Copy => {
+                self.clipboard = Some(host.afterimage_capture(id).map_err(err)?)
+            }
             AfterimageCommand::Save => {
                 // Copy is optional: directly save the current state if the
                 // clipboard is empty. A copied preset stays independent.
@@ -165,10 +193,15 @@ impl Session {
                 host.afterimage_transfer(id, &preset.audio).map_err(err)?;
             }
             AfterimageCommand::Tap => {
-                let stamp = u64::try_from(self.tap_origin.elapsed().as_micros()).unwrap_or(u64::MAX);
+                let stamp =
+                    u64::try_from(self.tap_origin.elapsed().as_micros()).unwrap_or(u64::MAX);
                 self.tap(host, id, stamp)?;
             }
-            AfterimageCommand::Expression(target) if usize::from(target) < midi::EXPRESSION_NAMES.len() => self.expression = target,
+            AfterimageCommand::Expression(target)
+                if usize::from(target) < midi::EXPRESSION_NAMES.len() =>
+            {
+                self.expression = target
+            }
             AfterimageCommand::Channel(channel) if channel < 16 => self.channel = channel,
             AfterimageCommand::NextInput => self.next_input(host, id)?,
             AfterimageCommand::Clock(enabled) => {
@@ -183,19 +216,30 @@ impl Session {
     fn tap(&mut self, host: &mut Host, id: Id, stamp: u64) -> Result<(), String> {
         if !self.clock {
             if let Some(bpm) = self.tempo.tap(stamp) {
-                host.afterimage_parameter(id, midi::TEMPO_ID, bpm).map_err(err)?;
+                host.afterimage_parameter(id, midi::TEMPO_ID, bpm)
+                    .map_err(err)?;
             }
         }
         Ok(())
     }
 
-    fn dispatch(&mut self, host: &mut Host, r: &Registry, id: Id, message: Message, stamp: u64) -> Result<(), String> {
+    fn dispatch(
+        &mut self,
+        host: &mut Host,
+        r: &Registry,
+        id: Id,
+        message: Message,
+        stamp: u64,
+    ) -> Result<(), String> {
         match message {
-            Message::Parameter { id: parameter, value } => {
-                host.afterimage_parameter(id, parameter, value).map_err(err)
-            }
+            Message::Parameter {
+                id: parameter,
+                value,
+            } => host.afterimage_parameter(id, parameter, value).map_err(err),
             Message::PhraseCommand(command) => host.afterimage_command(id, command).map_err(err),
-            Message::Scene { scene, variant } => host.afterimage_scene(id, scene, variant).map_err(err),
+            Message::Scene { scene, variant } => {
+                host.afterimage_scene(id, scene, variant).map_err(err)
+            }
             Message::UserSlot(slot) => {
                 self.selected = slot;
                 self.command(host, r, AfterimageCommand::Recall)
@@ -206,7 +250,12 @@ impl Session {
         }
     }
 
-    pub fn cc(&mut self, host: &mut Host, r: &Registry, event: (u8, u8, u8, u64)) -> Result<(), String> {
+    pub fn cc(
+        &mut self,
+        host: &mut Host,
+        r: &Registry,
+        event: (u8, u8, u8, u64),
+    ) -> Result<(), String> {
         let (channel, number, value, stamp) = event;
         if channel != self.channel {
             return Ok(());
@@ -224,9 +273,18 @@ impl Session {
         Ok(())
     }
 
-    pub fn program(&mut self, host: &mut Host, r: &Registry, channel: u8, program: u8) -> Result<(), String> {
+    pub fn program(
+        &mut self,
+        host: &mut Host,
+        r: &Registry,
+        channel: u8,
+        program: u8,
+    ) -> Result<(), String> {
         if channel == self.channel {
-            if let (Some(id), Some(message)) = (Self::focused(host), program.checked_add(1).and_then(midi::program)) {
+            if let (Some(id), Some(message)) = (
+                Self::focused(host),
+                program.checked_add(1).and_then(midi::program),
+            ) {
                 self.dispatch(host, r, id, message, 0)?;
             }
         }
@@ -237,7 +295,8 @@ impl Session {
         if self.clock {
             if status == 0xF8 {
                 if let (Some(id), Some(bpm)) = (Self::focused(host), self.tempo.pulse(stamp)) {
-                    host.afterimage_parameter(id, midi::TEMPO_ID, bpm).map_err(err)?;
+                    host.afterimage_parameter(id, midi::TEMPO_ID, bpm)
+                        .map_err(err)?;
                 }
             } else {
                 self.tempo.reset_clock();
@@ -254,17 +313,23 @@ impl Session {
             }
             return Ok(());
         }
-        let Some(id) = Self::focused(host) else { return Ok(()) };
+        let Some(id) = Self::focused(host) else {
+            return Ok(());
+        };
         let state = host.state(id).ok_or("No Afterimage state")?;
         let variant = state.get("variant").unwrap_or(0.0).round() as u8;
         let scene = state.get("scene").unwrap_or(0.0).round() as u8;
         let burst = midi::loop_burst(state);
         match index {
             0..=10 => host.afterimage_scene(id, index, variant).map_err(err),
-            11 => host.afterimage_scene(id, scene, (variant + 1) % 4).map_err(err),
+            11 => host
+                .afterimage_scene(id, scene, (variant + 1) % 4)
+                .map_err(err),
             12 => {
                 host.afterimage_command(id, 1).map_err(err)?;
-                if burst { self.burst_owner = Some(id); }
+                if burst {
+                    self.burst_owner = Some(id);
+                }
                 Ok(())
             }
             13 => host.afterimage_command(id, 2).map_err(err),
